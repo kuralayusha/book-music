@@ -61,13 +61,44 @@ final class BookRepository {
     }
 
     func fetchParagraphs(bookId: UUID) async throws -> [ParagraphRow] {
-        try await session.client
-            .from("book_music_paragraphs")
-            .select("idx,text,chapter_idx,is_heading")
+        // Supabase default max rows is often 1000; page through to load everything.
+        let pageSize = 1000
+        var all: [ParagraphRow] = []
+        var from = 0
+        while true {
+            let to = from + pageSize - 1
+            let batch: [ParagraphRow] = try await session.client
+                .from("book_music_paragraphs")
+                .select("idx,text,chapter_idx,is_heading")
+                .eq("book_id", value: bookId.uuidString)
+                .order("idx", ascending: true)
+                .range(from: from, to: to)
+                .execute()
+                .value
+            all.append(contentsOf: batch)
+            if batch.count < pageSize { break }
+            from += pageSize
+        }
+        return all
+    }
+
+    func fetchProgress(bookId: UUID) async throws -> Int? {
+        guard let userId = try? await session.client.auth.session.user.id else { return nil }
+        struct ProgressRow: Decodable {
+            let sceneIdx: Int
+            enum CodingKeys: String, CodingKey {
+                case sceneIdx = "scene_idx"
+            }
+        }
+        let rows: [ProgressRow] = try await session.client
+            .from("book_music_reading_progress")
+            .select("scene_idx")
+            .eq("user_id", value: userId.uuidString)
             .eq("book_id", value: bookId.uuidString)
-            .order("idx", ascending: true)
+            .limit(1)
             .execute()
             .value
+        return rows.first?.sceneIdx
     }
 
     func saveProgress(bookId: UUID, sceneIdx: Int) async throws {
@@ -218,5 +249,24 @@ enum ReaderPager {
         scenes.first(where: { paragraphIdx >= $0.startParagraph && paragraphIdx <= $0.endParagraph })?.idx
             ?? scenes.first?.idx
             ?? 0
+    }
+
+    /// Maps a saved `scene_idx` to the closest flat page (first page whose paragraph falls in that scene).
+    static func pageIndex(forSceneIdx sceneIdx: Int?, scenes: [PlaybackScene], pages: [ReaderPage]) -> Int {
+        guard !pages.isEmpty else { return 0 }
+        guard let sceneIdx,
+              let scene = scenes.first(where: { $0.idx == sceneIdx })
+        else { return 0 }
+
+        if let exact = pages.firstIndex(where: {
+            $0.firstParagraphIdx >= scene.startParagraph && $0.firstParagraphIdx <= scene.endParagraph
+        }) {
+            return exact
+        }
+
+        let target = scene.startParagraph
+        return pages.enumerated()
+            .min(by: { abs($0.element.firstParagraphIdx - target) < abs($1.element.firstParagraphIdx - target) })?
+            .offset ?? 0
     }
 }

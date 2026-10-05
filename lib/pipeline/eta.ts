@@ -10,9 +10,10 @@ const DEFAULT_MS: Record<StepName, number> = {
   profile: 400,
   scenes: 1200,
   locations: 20,
-  sound_identity: 30_000,
+  sound_identity: 150_000,
   theme: 90_000,
-  emotion_themes: 180_000,
+  theme_loop: 60_000,
+  emotion_themes: 210_000,
   ambience: 60_000,
 };
 const HISTORY_ROWS = 300;

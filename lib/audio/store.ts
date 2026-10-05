@@ -34,7 +34,15 @@ export type AudioTrack = {
   cost_usd: number | null;
   status: "running" | "ready" | "failed";
   selected: boolean;
-  meta: { sourceBookId?: string; soundPrompt?: string; emotion?: string; location?: string; layerIndex?: number } | null;
+  meta: {
+    sourceBookId?: string;
+    soundPrompt?: string;
+    emotion?: string;
+    location?: string;
+    layerIndex?: number;
+    elevenlabsSongId?: string;
+    conditionedFromSongId?: string;
+  } | null;
   created_at: string;
 };
 

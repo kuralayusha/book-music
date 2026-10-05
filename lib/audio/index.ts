@@ -1,45 +1,36 @@
 import "server-only";
-import { falMusic, falSfx } from "./fal";
 import { elevenMusic, elevenSfx, ELEVENLABS_MUSIC_MODEL, ELEVENLABS_SFX_MODEL, ELEVENLABS_THEME_MS } from "./elevenlabs";
 import type { AudioMusicBackend, AudioSfxBackend } from "./types";
 
 export type { AudioMusicBackend, AudioSfxBackend } from "./types";
 
 export const audioModels = {
-  music: {
-    fal: process.env.MODEL_MUSIC ?? "fal-ai/lyria3/pro",
-    elevenlabs: ELEVENLABS_MUSIC_MODEL,
-  },
-  sfx: {
-    fal: process.env.MODEL_SFX ?? "fal-ai/elevenlabs/sound-effects/v2",
-    elevenlabs: ELEVENLABS_SFX_MODEL,
-  },
+  music: ELEVENLABS_MUSIC_MODEL,
+  sfx: ELEVENLABS_SFX_MODEL,
 } as const;
 
 export const AMBIENCE_LOOP_SECONDS = 20;
-export const THEME_DURATION_SECONDS = {
-  fal: undefined as number | undefined,
-  elevenlabs: ELEVENLABS_THEME_MS / 1000,
-} as const;
+/** Theme length for reading underscore loops (seconds). */
+export const THEME_DURATION_SECONDS = ELEVENLABS_THEME_MS / 1000;
+/** Extra audio generated during the seamless-loop glue pass. */
+export const THEME_LOOP_GLUE_SECONDS = 13;
 
-export function parseMusicBackend(value: string | null | undefined): AudioMusicBackend {
-  return value === "elevenlabs" ? "elevenlabs" : "fal";
+export function parseMusicBackend(_value?: string | null): AudioMusicBackend {
+  return "elevenlabs";
 }
 
-export function parseSfxBackend(value: string | null | undefined): AudioSfxBackend {
-  return value === "elevenlabs" ? "elevenlabs" : "fal";
+export function parseSfxBackend(_value?: string | null): AudioSfxBackend {
+  return "elevenlabs";
 }
 
-export const musicProvider = (backend: AudioMusicBackend = "fal") =>
-  backend === "elevenlabs" ? elevenMusic() : falMusic(audioModels.music.fal);
+export const musicProvider = (_backend?: AudioMusicBackend) => elevenMusic();
 
-export const sfxProvider = (backend: AudioSfxBackend = "fal") =>
-  backend === "elevenlabs" ? elevenSfx() : falSfx(audioModels.sfx.fal);
+export const sfxProvider = (_backend?: AudioSfxBackend) => elevenSfx();
 
-export function musicModelId(backend: AudioMusicBackend) {
-  return audioModels.music[backend];
+export function musicModelId(_backend?: AudioMusicBackend) {
+  return audioModels.music;
 }
 
-export function sfxModelId(backend: AudioSfxBackend) {
-  return audioModels.sfx[backend];
+export function sfxModelId(_backend?: AudioSfxBackend) {
+  return audioModels.sfx;
 }

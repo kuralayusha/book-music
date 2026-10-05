@@ -95,16 +95,16 @@ export async function AudioSection({ bookId, book, bookReady, textRunning, ident
               {
                 only: "sound_identity,emotion_themes",
                 label: "Duygu temalarını tasarla ve üret",
-                detail: "Ses kimliğinde 5'li duygu seti yok (veya eski 4'lü); yönetmen prompt yazar, sonra varyantlar üretilir.",
+                detail: "Ses orkestrası 5'li duygu setini yazar; ardından ElevenLabs conditioned varyantlar üretilir.",
                 needsTheme: false,
                 needsEmotionThemes: true,
                 needsAmbience: false,
               },
             ]),
         {
-          only: "theme",
+          only: "theme,theme_loop",
           label: "Ana temayı yeniden üret",
-          detail: "Sakin/varsayılan tema yeniden üretilir; duygu varyantlarına dokunulmaz.",
+          detail: "Composition plan + seamless loop glue; duygu varyantlarına dokunulmaz.",
           needsTheme: true,
           needsEmotionThemes: false,
           needsAmbience: false,
@@ -112,7 +112,7 @@ export async function AudioSection({ bookId, book, bookReady, textRunning, ident
         {
           only: "sound_identity,ambience",
           label: "Mekân katmanlarını yeniden tasarla",
-          detail: `Ses yönetmeni her ana mekân için kitaba özel kısa ortam prompt’ları yazar (tema yeniden üretilmez). ${bedLine}`,
+          detail: `Orkestra her ana mekân için kitaba özel kısa ortam prompt’ları yazar (tema yeniden üretilmez). ${bedLine}`,
           needsTheme: false,
           needsEmotionThemes: false,
           needsAmbience: true,
@@ -120,7 +120,7 @@ export async function AudioSection({ bookId, book, bookReady, textRunning, ident
         {
           only: null,
           label: "Hepsini baştan üret",
-          detail: `Ses kimliği, ana tema, duygu temaları ve arka plan. ${bedLine}`,
+          detail: `Orkestra, ana tema, loop, duygu temaları ve arka plan. ${bedLine}`,
           needsTheme: true,
           needsEmotionThemes: true,
           needsAmbience: true,
@@ -130,7 +130,7 @@ export async function AudioSection({ bookId, book, bookReady, textRunning, ident
         {
           only: null,
           label: "Müzik ve sesleri üret",
-          detail: `Ses kimliği + ana tema + 5 duygu teması + arka plan. ${bedLine}`,
+          detail: `Orkestra + ana tema + loop + 5 duygu teması + arka plan. ${bedLine}`,
           needsTheme: true,
           needsEmotionThemes: true,
           needsAmbience: true,

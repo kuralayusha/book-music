@@ -63,6 +63,10 @@ export async function generateTrack(spec: TrackSpec) {
     const file = compressAudio(result.data, result.mimeType);
     const storagePath = `${spec.path(id)}.${fileExtension(file.mimeType)}`;
     await uploadAudio(storagePath, file.data, file.mimeType);
+    const songId = result.songId ?? null;
+    const prevMeta =
+      (spec.meta as Record<string, unknown> | undefined) ??
+      {};
     await admin
       .from("book_music_audio_tracks")
       .update({
@@ -74,9 +78,16 @@ export async function generateTrack(spec: TrackSpec) {
         cost_usd: result.costUsd,
         duration_ms: spec.durationSec ? spec.durationSec * 1000 : null,
         finished_at: new Date().toISOString(),
+        meta: {
+          ...prevMeta,
+          runId: spec.ctx.runId,
+          sourceBookId: spec.ctx.bookId,
+          durationSec: spec.durationSec,
+          ...(songId ? { elevenlabsSongId: songId } : {}),
+        },
       })
       .eq("id", id);
-    return { id, storagePath, costUsd: result.costUsd };
+    return { id, storagePath, costUsd: result.costUsd, songId };
   } catch (err) {
     await admin
       .from("book_music_audio_tracks")

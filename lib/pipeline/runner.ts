@@ -13,6 +13,7 @@ import { scenesStep } from "./steps/scenes";
 import { locationsStep } from "./steps/locations";
 import { soundIdentityStep } from "./steps/sound-identity";
 import { themeStep } from "./steps/theme";
+import { themeLoopStep } from "./steps/theme-loop";
 import { emotionThemesStep } from "./steps/emotion-themes";
 import { ambienceStep } from "./steps/ambience";
 
@@ -25,6 +26,7 @@ const STEPS: Record<StepName, StepFn> = {
   locations: locationsStep,
   sound_identity: soundIdentityStep,
   theme: themeStep,
+  theme_loop: themeLoopStep,
   emotion_themes: emotionThemesStep,
   ambience: ambienceStep,
 };

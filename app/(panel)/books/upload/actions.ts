@@ -28,9 +28,11 @@ export async function estimateUpload(chars: number, ocrPages?: number): Promise<
   const text = await estimateTextCost(Math.max(0, Math.min(pages ? pages * OCR_CHARS_PER_PAGE : chars, 50_000_000)));
   const ocr = pages ? { pages, usd: await estimateOcrCost(pages) } : null;
   if (ocr) text.totalUsd = { low: text.totalUsd.low + ocr.usd.low, high: text.totalUsd.high + ocr.usd.high };
-  const theme = audioCost(audioModels.music.fal) ?? 0;
-  const bed = audioCost(audioModels.sfx.fal, AMBIENCE_LOOP_SECONDS) ?? 0;
-  const base = DIRECTOR_ESTIMATE_USD + theme;
+  const theme = audioCost(audioModels.music, 45) ?? 0;
+  const bed = audioCost(audioModels.sfx, AMBIENCE_LOOP_SECONDS) ?? 0;
+  const emotions = 5 * theme;
+  const loop = audioCost(audioModels.music, 25) ?? 0;
+  const base = DIRECTOR_ESTIMATE_USD + theme + loop + emotions;
   return {
     ...text,
     ocr,

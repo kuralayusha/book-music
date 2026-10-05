@@ -5,10 +5,9 @@ import { EMOTION_THEME_KEYS } from "@/lib/ai/emotions";
 import {
   AMBIENCE_LOOP_SECONDS,
   musicModelId,
-  parseMusicBackend,
-  parseSfxBackend,
   sfxModelId,
   THEME_DURATION_SECONDS,
+  THEME_LOOP_GLUE_SECONDS,
   type AudioMusicBackend,
   type AudioSfxBackend,
 } from "./index";
@@ -17,7 +16,8 @@ import { ambienceTracks, emotionThemeTracks, locationLayerMap, soundLocations, u
 
 export type AudioStep = StepOf<"audio">;
 
-export const DIRECTOR_ESTIMATE_USD = 0.03;
+/** Agentic orchestra (chef + ~7 specialists + ≤2 revisions). */
+export const DIRECTOR_ESTIMATE_USD = 0.25;
 
 export type AudioEstimateOpts = {
   only?: AudioStep[] | null;
@@ -31,6 +31,7 @@ export type AudioEstimate = {
   totalUsd: number;
   directorUsd: number;
   themeUsd: number;
+  themeLoopUsd: number;
   emotionThemesUsd: number;
   ambienceUsd: number;
   musicBackend: AudioMusicBackend;
@@ -55,21 +56,21 @@ export function parseAudioSteps(value: string | null): AudioStep[] | null {
 export async function estimateAudio(bookId: string, opts: AudioEstimateOpts | AudioStep[] | null = {}): Promise<AudioEstimate> {
   const normalized: AudioEstimateOpts = Array.isArray(opts) || opts === null ? { only: opts } : opts;
   const steps = normalized.only ?? [...PIPELINES.audio];
-  const music = parseMusicBackend(normalized.music);
-  const emotionMusic = parseMusicBackend(normalized.emotionMusic ?? normalized.music);
-  const sfx = parseSfxBackend(normalized.sfx);
   const redesign = steps.includes("sound_identity");
-  // On redesign, AI rewrites layer prompts — estimate from current recipes / scene fallbacks.
   const locations = redesign ? new Map() : await soundLocations(bookId);
   const beds = await usedBeds(bookId, locationLayerMap(locations));
   const existing = await ambienceTracks(bookId, beds, redesign ? new Map() : locations);
   const newBeds = beds.filter((b) => !existing.has(b));
 
-  const musicModel = musicModelId(music);
-  const emotionMusicModel = musicModelId(emotionMusic);
-  const sfxModel = sfxModelId(sfx);
+  const musicModel = musicModelId();
+  const emotionMusicModel = musicModelId();
+  const sfxModel = sfxModelId();
   const directorUsd = redesign ? DIRECTOR_ESTIMATE_USD : 0;
-  const themeUsd = steps.includes("theme") ? audioCost(musicModel, THEME_DURATION_SECONDS[music]) ?? 0 : 0;
+  const themeUsd = steps.includes("theme") ? audioCost(musicModel, THEME_DURATION_SECONDS) ?? 0 : 0;
+  // Glue pass ≈ two motif slices (~20s) + glue (~5s) billed as ~25s of generation.
+  const themeLoopUsd = steps.includes("theme_loop")
+    ? audioCost(musicModel, THEME_LOOP_GLUE_SECONDS + 20) ?? 0
+    : 0;
 
   let emotionThemesToGenerate = 0;
   let emotionThemesUsd = 0;
@@ -80,7 +81,7 @@ export async function estimateAudio(bookId: string, opts: AudioEstimateOpts | Au
       const ready = await emotionThemeTracks(bookId);
       emotionThemesToGenerate = EMOTION_THEME_KEYS.length - ready.size;
     }
-    emotionThemesUsd = emotionThemesToGenerate * (audioCost(emotionMusicModel, THEME_DURATION_SECONDS[emotionMusic]) ?? 0);
+    emotionThemesUsd = emotionThemesToGenerate * (audioCost(emotionMusicModel, THEME_DURATION_SECONDS) ?? 0);
   }
 
   const ambienceUsd = steps.includes("ambience")
@@ -89,14 +90,15 @@ export async function estimateAudio(bookId: string, opts: AudioEstimateOpts | Au
 
   return {
     steps,
-    totalUsd: directorUsd + themeUsd + emotionThemesUsd + ambienceUsd,
+    totalUsd: directorUsd + themeUsd + themeLoopUsd + emotionThemesUsd + ambienceUsd,
     directorUsd,
     themeUsd,
+    themeLoopUsd,
     emotionThemesUsd,
     ambienceUsd,
-    musicBackend: music,
-    emotionMusicBackend: emotionMusic,
-    sfxBackend: sfx,
+    musicBackend: "elevenlabs",
+    emotionMusicBackend: "elevenlabs",
+    sfxBackend: "elevenlabs",
     musicModel,
     emotionMusicModel,
     sfxModel,

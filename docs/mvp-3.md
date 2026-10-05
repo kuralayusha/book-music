@@ -50,7 +50,7 @@ Eski palet kodu, `Cue` / `MusicPalette` şemaları, `palette` / `cues` adımlar�
 
 ## 5. Rate limit ve eşzamanlılık
 
-- [x] fal çağrıları için süreç geneli limitler: Lyria 2, ElevenLabs SFX 3
+- [x] ElevenLabs çağrıları için süreç geneli limitler: Music 2, SFX 3
 - [x] Kullanıcı başına aynı anda en fazla 1 kitap işleme: diğerleri "Sırada" (`queued`)
 
 ## Bitti tanımı

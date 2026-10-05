@@ -89,6 +89,40 @@ export const LocationSound = z.object({
     .describe("1–3 AI-invented continuous ambient layers for this place; not catalog keys"),
 });
 
+export const CompositionChunkPlan = z.object({
+  text: z
+    .string()
+    .min(3)
+    .max(800)
+    .describe("Section label in [brackets] plus optional short directions; no sung lyrics"),
+  durationMs: z
+    .number()
+    .int()
+    .min(3_000)
+    .max(120_000)
+    .describe("Chunk length in ms; theme chunks should sum to about 45000"),
+  positiveStyles: z
+    .array(z.string())
+    .min(4)
+    .max(50)
+    .describe("English musical styles/directions; first chunk needs ≥6–7 styles"),
+  negativeStyles: z
+    .array(z.string())
+    .max(50)
+    .describe("Styles to avoid; always include vocals, lyrics, singing, drums, drops, fade-in, fade-out, long silence"),
+  contextAdherence: z.enum(["low", "medium", "high"]).optional().describe("Default high for reading underscore"),
+});
+export type CompositionChunkPlan = z.infer<typeof CompositionChunkPlan>;
+
+export const CompositionPlanSchema = z.object({
+  chunks: z
+    .array(CompositionChunkPlan)
+    .min(2)
+    .max(12)
+    .describe("Ordered generation chunks for ElevenLabs music_v2_5 composition_plan"),
+});
+export type CompositionPlanSchema = z.infer<typeof CompositionPlanSchema>;
+
 export const EmotionTheme = z.object({
   emotion: z.enum(EMOTION_THEME_KEYS),
   prompt: z
@@ -101,6 +135,9 @@ export const EmotionTheme = z.object({
     .describe(
       "Comma-separated exclusions; always includes vocals, lyrics, singing, drums, drops; also exclude the opposite valence for this emotion",
     ),
+  plan: CompositionPlanSchema.describe(
+    "ElevenLabs composition plan for this emotion variant (same leitmotif family; mood colour only)",
+  ),
 });
 
 export const MusicIdentity = z.object({
@@ -112,10 +149,23 @@ export const MusicIdentity = z.object({
   avoid: z.array(z.string()).describe("Instruments/styles that would break the world (e.g. synths in a medieval book)"),
   themePrompt: z.string().describe("Full English prompt for the calm/neutral instrumental main theme"),
   themeNegativePrompt: z.string().describe("Comma-separated things to exclude; always includes vocals, lyrics, singing"),
+  themePlan: CompositionPlanSchema.describe(
+    "ElevenLabs composition plan for the calm main theme; chunks should sum ~45000ms; no silent/fade intro or outro",
+  ),
   emotionThemes: z
     .array(EmotionTheme)
     .length(EMOTION_THEME_KEYS.length)
     .describe("Exactly one variant for each theme key (joy, sadness, excitement_bright, excitement_dark, fear)"),
+  literaryNotes: z
+    .string()
+    .nullable()
+    .optional()
+    .describe("Short literary/atmosphere brief from the analyst (English)"),
+  harmonicNotes: z
+    .string()
+    .nullable()
+    .optional()
+    .describe("Short harmonic/modal mapping notes (English)"),
   magicalAmbiencePrompt: z
     .string()
     .max(SFX_PROMPT_BODY_MAX)

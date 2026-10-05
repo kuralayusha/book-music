@@ -8,11 +8,6 @@ struct ReaderControlsSheet: View {
 
     var body: some View {
         VStack(spacing: 28) {
-            Capsule()
-                .fill(.secondary.opacity(0.35))
-                .frame(width: 40, height: 5)
-                .padding(.top, 10)
-
             Spacer(minLength: 0)
 
             Button {

@@ -41,7 +41,7 @@ export const ambienceStep: StepFn = async (ctx, { progress, deadline }) => {
     for (const layer of loc.layers) promptByBed.set(layer.bed, layer.prompt);
   }
 
-  const provider = sfxProvider(ctx.providers?.sfx ?? "fal");
+  const provider = sfxProvider();
   const bookDir = `books/${ctx.userId}/${ctx.bookId}`;
   let done = beds.length - missing.length;
   await mapWithConcurrency(missing, 3, async (bed) => {

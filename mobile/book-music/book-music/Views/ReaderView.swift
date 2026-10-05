@@ -15,7 +15,6 @@ struct ReaderView: View {
     @State private var backgroundVolume = 0.7
     @State private var errorMessage: String?
     @State private var isLoading = true
-    @State private var dragOffset: CGFloat = 0
 
     var body: some View {
         Group {
@@ -29,11 +28,9 @@ struct ReaderView: View {
                 readerBody
             }
         }
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                chapterMenu
-            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showControls = true
@@ -42,6 +39,9 @@ struct ReaderView: View {
                 }
                 .accessibilityLabel("Ayarlar")
             }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            chapterBar
         }
         .sheet(isPresented: $showControls) {
             ReaderControlsSheet(
@@ -61,27 +61,39 @@ struct ReaderView: View {
         }
     }
 
-    @ViewBuilder
-    private var chapterMenu: some View {
-        if chapters.isEmpty {
-            Text(bookTitle).font(.headline)
-        } else {
-            Menu {
-                ForEach(chapters) { chapter in
-                    Button(chapter.title) {
-                        jumpToChapter(chapter.index)
+    private var chapterBar: some View {
+        Group {
+            if chapters.isEmpty {
+                Text(bookTitle)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Menu {
+                    ForEach(chapters) { chapter in
+                        Button(chapter.title) {
+                            jumpToChapter(chapter.index)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(currentChapterTitle)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Image(systemName: "chevron.down")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
                     }
                 }
-            } label: {
-                HStack(spacing: 4) {
-                    Text(currentChapterTitle)
-                        .font(.headline)
-                        .lineLimit(1)
-                    Image(systemName: "chevron.down")
-                        .font(.caption.weight(.semibold))
-                }
+                .buttonStyle(.plain)
             }
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
     }
 
     private var currentChapterTitle: String {
@@ -96,32 +108,20 @@ struct ReaderView: View {
 
     private var readerBody: some View {
         VStack(spacing: 0) {
-            ScrollView {
-                Text(currentPage?.text ?? "")
-                    .font(.system(.body, design: .serif))
-                    .lineSpacing(6)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 16)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    Text(currentPage?.text ?? "")
+                        .font(.system(.body, design: .serif))
+                        .lineSpacing(6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 16)
+                        .id("pageTop")
+                }
+                .onChange(of: pageIndex) { _, _ in
+                    proxy.scrollTo("pageTop", anchor: .top)
+                }
             }
-            .offset(x: dragOffset)
-            .gesture(
-                DragGesture(minimumDistance: 40)
-                    .onChanged { value in
-                        if abs(value.translation.width) > abs(value.translation.height) {
-                            dragOffset = value.translation.width * 0.35
-                        }
-                    }
-                    .onEnded { value in
-                        let dx = value.translation.width
-                        withAnimation(.easeOut(duration: 0.2)) { dragOffset = 0 }
-                        if dx < -80 {
-                            goNext()
-                        } else if dx > 80 {
-                            goPrev()
-                        }
-                    }
-            )
 
             HStack {
                 Button {
@@ -140,7 +140,10 @@ struct ReaderView: View {
                 Button {
                     goNext()
                 } label: {
-                    Label("Next", systemImage: "chevron.right")
+                    HStack(spacing: 4) {
+                        Text("Next")
+                        Image(systemName: "chevron.right")
+                    }
                 }
                 .disabled(pageIndex >= flatPages.count - 1)
             }
@@ -151,10 +154,8 @@ struct ReaderView: View {
     }
 
     private var pageLabel: String {
-        guard let page = currentPage,
-              let chapter = chapters.first(where: { $0.index == page.chapterIndex })
-        else { return "" }
-        return "\(page.pageIndexInChapter + 1) / \(chapter.pages.count)"
+        guard !flatPages.isEmpty else { return "" }
+        return "\(pageIndex + 1) / \(flatPages.count)"
     }
 
     private func load() async {
@@ -164,13 +165,19 @@ struct ReaderView: View {
         do {
             async let paragraphsTask = repo.fetchParagraphs(bookId: bookId)
             async let playbackTask = repo.playback(bookId: bookId)
+            async let progressTask = repo.fetchProgress(bookId: bookId)
             let paragraphs = try await paragraphsTask
             let playbackData = try await playbackTask
+            let savedSceneIdx = try? await progressTask
             let built = ReaderPager.buildChapters(from: paragraphs)
             chapters = built
             flatPages = built.flatMap(\.pages)
             playback = playbackData
-            pageIndex = 0
+            pageIndex = ReaderPager.pageIndex(
+                forSceneIdx: savedSceneIdx,
+                scenes: playbackData.scenes,
+                pages: flatPages
+            )
             audio.setMusicVolume(Float(musicVolume))
             audio.setBackgroundVolume(Float(backgroundVolume))
             await saveProgressOnly()

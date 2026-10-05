@@ -60,7 +60,7 @@ export const PLACE_BED_KEYS = (Object.keys(AMBIENCE_BEDS) as AmbienceBed[]).filt
 
 export const MAX_PLACE_LAYERS = 3;
 
-/** ElevenLabs / fal SFX text limit. */
+/** ElevenLabs SFX text limit. */
 export const SFX_PROMPT_MAX = 450;
 /** Max chars for the AI-written base before the loop-style suffix is appended. */
 export const SFX_PROMPT_BODY_MAX = 360;

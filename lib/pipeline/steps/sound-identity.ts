@@ -1,9 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { models, thinking } from "@/lib/ai/models";
-import { SOUND_IDENTITY_SYSTEM } from "@/lib/ai/prompts";
-import { MusicIdentity } from "@/lib/ai/schemas";
-import { AMBIENCE_BEDS, SFX_PROMPT_BODY_MAX, WEATHER_LABELS } from "@/lib/ai/ambience";
-import { trackedGenerateObject } from "@/lib/ai/tracked";
+import { SFX_PROMPT_BODY_MAX } from "@/lib/ai/ambience";
+import { runMusicDirectorOrchestra } from "@/lib/ai/music-director/orchestra";
 import { bookLocations, soundEligible } from "@/lib/audio/store";
 import { getBookStats } from "@/lib/book-stats";
 import { logEvent } from "../context";
@@ -16,7 +13,7 @@ function samePrompts(a: string[] | null | undefined, b: string[] | null | undefi
   return a.every((p, i) => p === b[i]);
 }
 
-/** One director call: theme + emotion variants + AI ambient layer prompts per main place. */
+/** Agentic music director: orchestra chef + specialists → MusicIdentity + place SFX layers. */
 export const soundIdentityStep: StepFn = async (ctx, { progress }) => {
   const admin = createAdminClient();
   const book = await getBook(ctx.bookId);
@@ -26,35 +23,31 @@ export const soundIdentityStep: StepFn = async (ctx, { progress }) => {
 
   const pct = (share: number) => `${Math.round(share * 100)}%`;
   const { genre, era, world, tone, centralTheme, synopsis } = book.profile;
-  const prompt = [
-    `Title: ${book.title}${book.author ? ` by ${book.author}` : ""}`,
-    `BOOK PROFILE:\n${JSON.stringify({ genre, era, world, tone, centralTheme, synopsis })}`,
-    `SCENES: ${stats.sceneCount}`,
-    `SCENE FALLBACK CATALOG BEDS (for non-major places only): ${stats.beds.map((b) => b.key).join(", ") || "none"}`,
-    `WEATHER HEARD: ${stats.weather.map((w) => `${w.key} ${pct(w.share)}`).join(", ") || "none"}`,
-    `LOCATIONS NEEDING AI AMBIENT LAYERS:\n${
-      eligible.length
+
+  await progress(0.05, "Orkestra şefi görev dağıtıyor");
+  const identity = await runMusicDirectorOrchestra(
+    ctx,
+    {
+      title: book.title,
+      author: book.author,
+      profileJson: JSON.stringify({ genre, era, world, tone, centralTheme, synopsis }),
+      sceneCount: stats.sceneCount,
+      bedsSummary: stats.beds.map((b) => b.key).join(", "),
+      weatherSummary: stats.weather.map((w) => `${w.key} ${pct(w.share)}`).join(", "),
+      locationsBlock: eligible.length
         ? eligible
             .map(
               (l) =>
                 `- ${l.slug}: ${l.name} (${l.type ?? "place"}, ${pct(l.paragraph_share)} of the book) ${l.description ?? ""}`,
             )
             .join("\n")
-        : "(none; return an empty list)"
-    }`,
-    `For each location invent 1–3 short English continuous SFX prompts (under ${SFX_PROMPT_BODY_MAX} chars each) from THIS book's world. Do not use catalog key names.`,
-  ].join("\n\n");
-
-  const identity = await trackedGenerateObject({
-    ctx,
-    step: "sound_identity",
-    model: models.musicDirector,
-    schema: MusicIdentity,
-    system: SOUND_IDENTITY_SYSTEM,
-    thinking: thinking.soundIdentity,
-    prompt,
-    meta: { kind: "sound_identity", locations: eligible.length },
-  });
+        : "(none; return an empty list)",
+      sfxPromptMax: SFX_PROMPT_BODY_MAX,
+    },
+    async (detail) => {
+      await progress(0.2, detail);
+    },
+  );
 
   const recipes = new Map(
     identity.locationSounds.map((s) => [
@@ -73,21 +66,20 @@ export const soundIdentityStep: StepFn = async (ctx, { progress }) => {
     if (error) throw new Error(`location layers update failed: ${error.message}`);
   }
 
-  // Cap magical prompt stored on the book for SFX providers.
   if (identity.magicalAmbiencePrompt) {
     identity.magicalAmbiencePrompt = identity.magicalAmbiencePrompt.trim().slice(0, SFX_PROMPT_BODY_MAX);
   }
 
   await updateBook(ctx.bookId, { music_identity: identity });
-  await logEvent(ctx, "sound_identity", "info", "Ses kimliği hazır", {
+  await logEvent(ctx, "sound_identity", "info", "Ses kimliği hazır (orkestra)", {
     genre: identity.genre,
     instrumentation: identity.instrumentation,
     tempoBpm: identity.tempoBpm,
     key: identity.key,
+    themePlanChunks: identity.themePlan.chunks.length,
+    emotionPlans: identity.emotionThemes.map((e) => e.emotion),
     locationLayers: eligible.map((l) => ({ slug: l.slug, layers: recipes.get(l.slug) ?? null })),
     missingLocationLayers: eligible.filter((l) => !recipes.get(l.slug)?.length).map((l) => l.slug),
-    catalogBeds: stats.beds.map((b) => AMBIENCE_BEDS[b.key as keyof typeof AMBIENCE_BEDS]?.label ?? b.key),
-    weather: stats.weather.map((w) => WEATHER_LABELS[w.key]),
   });
   await progress(1);
 };

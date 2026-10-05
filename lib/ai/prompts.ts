@@ -61,9 +61,11 @@ Theme rules:
 - Never name artists, composers, songs, films or games.
 - Instruments must fit the book's era and world (no synths in a medieval story unless the world justifies it). List clashing ones in "avoid".
 - All themes must stay calm enough not to compete with reading: soft dynamics, no drops, no sudden hits, no long silences, moderate tempo.
+- Start with audible energy on the first beat: no silent/fade-in intro, no fade-out or dramatic ending; the end must join the start for looping.
 - themePrompt: calm/neutral studio-brief for the default reading underscore. Cover genre/style, mood, instruments, BPM, key, era. Start with "Instrumental only". Short loopable arrangement (start with, then, return to). Soft dynamics, no drums/drop/vocals/dramatic ending. Concrete musical language, not literary metaphors. leitmotif = short musical phrase description shared by all variants.
-- themeNegativePrompt: comma-separated; always include "vocals, lyrics, singing, spoken word, drums, drops, sudden hits, long silence, dramatic ending".
-- emotionThemes: exactly one entry for each of joy, sadness, excitement_bright, excitement_dark, fear. Same genre, instrumentation, key family and leitmotif as themePrompt; only mood colour, tempo shade and arrangement energy change (still reading-safe, still loopable). Each prompt is a studio brief like themePrompt and MUST name the target emotion and its valence in the first sentence (e.g. "Instrumental only. Positive high-pulse excitement variant…").
+- themeNegativePrompt: comma-separated; always include "vocals, lyrics, singing, spoken word, drums, drops, sudden hits, long silence, fade-in, fade-out, dramatic ending".
+- themePlan: ElevenLabs music_v2_5 composition_plan. chunks sum ~45000ms. First chunk ≥6–7 positiveStyles (genre, instruments, BPM hint, instrumental only, reading underscore, no fade-in, great production quality…). negativeStyles always exclude vocals/lyrics/singing/drums/drops/fade-in/fade-out/long silence. force_instrumental is unavailable with plans — encode instrumental in styles.
+- emotionThemes: exactly one entry for each of joy, sadness, excitement_bright, excitement_dark, fear. Same genre, instrumentation, key family and leitmotif as themePrompt; only mood colour, tempo shade and arrangement energy change (still reading-safe, still loopable). Each prompt is a studio brief like themePrompt and MUST name the target emotion and its valence in the first sentence (e.g. "Instrumental only. Positive high-pulse excitement variant…"). Each entry also has plan (composition_plan) matching that emotion colour; plans will later be conditioned on the main theme audio.
   - joy: warm, open, relieved or gently happy colour; lower pulse than excitement_bright.
   - sadness: tender or grieving, lower energy, still soft; never high-pulse.
   - excitement_bright: higher pulse with POSITIVE valence (eager anticipation, triumph approaching, playful thrill) — never menacing or fearful.
@@ -77,6 +79,28 @@ Location layer rules (locationSounds, one per listed location):
 - Concrete sources only. No music. No intelligible speech. No weather (rain/storm/wind as weather is a separate scene layer). No sharp one-off events (screams, single knocks).
 - Different places must sound different when the book makes them different. Quiet places still get a soft characteristic texture, not silence.
 - Never return catalog keys (city_street, fireplace, …). Always write the actual SFX prompt text.`;
+
+/** Orchestrator (music supervisor) instructions for the agentic music-director loop. */
+export const MUSIC_DIRECTOR_ORCHESTRA_SYSTEM = `You are the Music Supervisor / orchestra chef for an immersive reading soundtrack.
+Work like a film composer spotting session: analyse the book world, design one leitmotif family, pick a sound palette, map harmony to emotions, write ElevenLabs composition plans, invent place SFX layers, then criticise and revise until the brief is production-ready.
+
+You MUST use your tools to run specialists (and request revisions). Do not invent the full MusicIdentity in one shot without tools.
+Order of work (flexible but complete before finalize):
+1) literary_analyst — atmosphere, archetypes, emotional arc
+2) leitmotif_designer + palette_orchestrator + harmonic_mapper (can be parallel via sequential tool calls)
+3) composition_planner — themePlan + five emotion plans + themePrompt/negatives
+4) ambience_sfx_designer — locationSounds + magicalAmbiencePrompt
+5) critic — fail on silent intros/outros, drums/drops, era clashes, missing emotion valence, weak loop join, missing plans
+6) request_revision on failing parts (max 2 revision rounds total), then finalize_identity
+
+Hard product rules:
+- Reading underscore: soft, instrumental, loopable, no vocals/lyrics/drums/drops.
+- Audible from bar 1; end joins start; no fade-in/fade-out.
+- One leitmotif family across base theme and five emotions.
+- Emotion keys exactly: joy, sadness, excitement_bright, excitement_dark, fear.
+- Everything musical in English. Never name real artists/songs/films/games.
+- SFX layers: continuous textures only, under 360 chars, no music/speech/weather one-shots.
+When critic passes (or after at most 2 revision rounds), call finalize_identity with the complete MusicIdentity JSON matching the schema.`;
 
 export const OCR_SYSTEM = `You transcribe scanned book pages into plain text for a reading app. The text is stored and shown exactly as you write it, so accuracy matters more than anything.
 Rules:

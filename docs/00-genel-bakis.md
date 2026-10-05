@@ -19,7 +19,7 @@ Her MVP bir öncekinin üzerine kurulur; bir MVP'nin "Bitti tanımı" sağlanmad
   - Not: Next 16'da `middleware.ts` → **`proxy.ts`** olarak yeniden adlandırıldı. Kod yazmadan önce `node_modules/next/dist/docs/` ilgili sayfası okunmalı.
 - **Auth + DB + Storage:** Supabase (Auth, Postgres, Storage, RLS) — `@supabase/ssr`
 - **LLM:** Vercel AI SDK (`ai`) + **Vercel AI Gateway** (tek anahtar)
-- **Müzik / ses:** fal.ai (Lyria 3 Pro tema, ElevenLabs SFX fal üzerinden) **veya** ElevenLabs doğrudan API (Music + SFX). Kitap sayfasındaki modalda karıştırılabilir.
+- **Müzik / ses:** ElevenLabs doğrudan API — Music v2.5 (`composition_plan` + `conditioning_ref` + loop glue) ve SFX.
 - **Arka plan işleri:** Vercel Workflow (`workflow` paketi, `workflows/pipeline/`). Her pipeline adımı süre dilimleriyle çalışan bir workflow adımıdır; Vercel'de 300 sn sınırına takılan adım kaldığı yerden sürer.
 - **Ses oynatma:** Web Audio API — müzik + en fazla üç mekân katmanı + hava
 
@@ -27,19 +27,18 @@ Her MVP bir öncekinin üzerine kurulur; bir MVP'nin "Bitti tanımı" sağlanmad
 
 **Tüm LLM çağrıları Vercel AI Gateway üzerinden tek anahtarla** yapılır. Model değiştirmek sadece bir string değiştirmektir.
 
-AI Gateway **müzik üretimini desteklemiyor**. Ses tarafı fal.ai kullanır:
+AI Gateway **müzik üretimini desteklemiyor**. Ses tarafı ElevenLabs doğrudan API kullanır:
 
 | Anahtar | Ne için | Ne zaman gerekli |
 |---|---|---|
 | `AI_GATEWAY_API_KEY` | Tüm LLM'ler | MVP 1 |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Client / SSR auth | MVP 1 |
 | `SUPABASE_SECRET_KEY` | Sunucu tarafı pipeline (RLS bypass) | MVP 1 |
-| `FAL_KEY` | Lyria 3 Pro (tema) ve/veya ElevenLabs SFX fal üzerinden | MVP 2 (fal seçilince) |
-| `ELEVENLABS_API_KEY` | ElevenLabs Music + SFX doğrudan | MVP 2 (ElevenLabs seçilince; Creator önerilir) |
+| `ELEVENLABS_API_KEY` | ElevenLabs Music + SFX (Creator önerilir) | MVP 2 |
 
-> fal.ai abonelik istemiyor; önceden yüklenen krediden harcıyor. ElevenLabs doğrudan API kredi/dakika tabanlıdır (Creator’da müzik ekstra dakika ~$0.16). Ses istemcisi `lib/audio/types.ts` arayüzünün arkasında; `fal.ts` ve `elevenlabs.ts`.
+> ElevenLabs kredi/dakika tabanlıdır (Creator’da müzik ekstra dakika ~$0.16). Ses istemcisi `lib/audio/types.ts` arayüzünün arkasında; `elevenlabs.ts`.
 
-Ses yönetmeni (`sound_identity`) tema prompt’unu stüdyo brifi olarak yazar: tür, duygu, enstrüman, BPM, ton, kısa arrangement, `Instrumental only` ve loop yasakları — edebi metafor değil.
+Ses orkestrası (`sound_identity`): ToolLoopAgent şef + uzmanlar (edebi analiz, leitmotif, palette, armoni, composition plan, SFX, critic). Çıktı `MusicIdentity` + `themePlan` / duygu planları — stüdyo brifi, loop ve sessiz intro/outro yasakları.
 
 ### AI Gateway ve Vercel Hobby planı
 
@@ -53,7 +52,8 @@ Ses yönetmeni (`sound_identity`) tema prompt’unu stüdyo brifi olarak yazar: 
 | Görev | Varsayılan model | Neden |
 |---|---|---|
 | Kitap profili, bölüm özetleri, sahne çıkarma | `google/gemini-3.8-flash` | Ucuz, 1M token bağlam, thinking `low` |
-| Ses yönetmeni (tema + mekân katalog katmanları) | `anthropic/claude-sonnet-5` | Yaratıcı, tutarlı İngilizce tarif |
+| Ses orkestrası şefi + besteci uzmanları | `anthropic/claude-sonnet-5` | Yaratıcı, tutarlı İngilizce plan |
+| Edebi analiz / SFX uzmanları | `google/gemini-3.8-flash` | Ucuz, yeterli |
 | OCR (taranmış PDF) | `google/gemini-3.8-flash` | PDF dosyasını okuyabiliyor |
 
 ## Klasör yapısı
@@ -66,10 +66,10 @@ app/
 workflows/pipeline/ index.ts ("use workflow"), steps.ts ("use step")
 lib/
   supabase/        client.ts, server.ts, admin.ts
-  ai/              models.ts, prompts.ts, schemas.ts, tracked.ts, ambience.ts
+  ai/              models.ts, prompts.ts, schemas.ts, tracked.ts, ambience.ts, music-director/
   ingest/          parse-txt.ts, parse-rtf.ts, parse-pdf.ts, ocr-pdf.ts, parse-docx.ts, paragraphs.ts
-  pipeline/        runner.ts, launch.ts, eta.ts, steps/ (parse … locations, sound-identity, theme, ambience)
-  audio/           fal.ts, elevenlabs.ts, encode.ts, prices.ts, tracked.ts, store.ts, types.ts
+  pipeline/        runner.ts, launch.ts, eta.ts, steps/ (parse … sound-identity, theme, theme-loop, emotion-themes, ambience)
+  audio/           elevenlabs.ts, encode.ts, prices.ts, tracked.ts, store.ts, types.ts
 components/        LiveProgress.tsx, reader/ (AudioProvider.tsx, AudioEngine.ts)
 supabase/migrations/
 proxy.ts
@@ -83,15 +83,16 @@ proxy.ts
 4. Her kullanıcı yalnızca kendi verisini görür (RLS her tabloda açık).
 5. API anahtarları yalnızca sunucuda kullanılır; client'a sadece Supabase publishable key gider.
 6. Büyük dosyalar Server Action ile değil, **Supabase Storage signed upload URL** ile doğrudan yüklenir.
-7. **Tek leitmotif ailesi.** Sahne başına özel müzik üretilmez; ana tema + dört duygu varyantı. Mekân için özel SFX üretilmez — paylaşılabilir katalog katmanları seçilir.
+7. **Tek leitmotif ailesi.** Sahne başına özel müzik üretilmez; ana tema + beş duygu varyantı (conditioned). Mekân SFX: AI katmanları + paylaşılabilir katalog.
 
 ## Tahmini maliyet (orta boy kitap, ~160k karakter / Alice ölçeği)
 
 | Kalem | Tahmin |
 |---|---|
 | LLM (profil + sahneler, Flash, thinking low) | ~$0.05–0.15 |
-| Ses kimliği (Claude, tek çağrı) | ~$0.03 |
-| Ana tema (Lyria / ElevenLabs, 45 sn) | $0.08 / ~$0.12 |
-| Duygu temaları (5 varyant: +/− heyecan, ayrı sağlayıcı seçilebilir) | ~$0.40–0.60 |
-| Katalog/hava yatakları (kütüphanede yoksa, 20 sn SFX) | $0.04–0.07 / yatak; çoğu kitapta 0–$0.20 |
-| **Toplam** | **~$0.25–0.90** (sağlayıcı seçimine göre) |
+| Ses orkestrası (şef + uzmanlar + ≤2 revizyon) | ~$0.15–0.35 |
+| Ana tema (ElevenLabs Music, 45 sn, composition plan) | ~$0.12 |
+| Loop glue | ~$0.04–0.07 |
+| Duygu temaları (5 × 45 sn, theme-conditioned) | ~$0.60 |
+| Katalog/hava yatakları (kütüphanede yoksa, 20 sn SFX) | ~$0.04–0.07 / yatak; çoğu kitapta 0–$0.20 |
+| **Toplam** | **~$1.00–1.50** |
