@@ -1,0 +1,130 @@
+import { z } from "zod";
+import { MAX_PLACE_LAYERS, PLACE_BED_KEYS, SFX_PROMPT_BODY_MAX, WEATHER_KEYS } from "./ambience";
+import { EMOTION_THEME_KEYS } from "./emotions";
+
+export const MajorLocation = z.object({
+  slug: z.string().describe("snake_case ascii id, e.g. 'hogwarts_library'"),
+  name: z.string(),
+  type: z.string().describe("forest, house, street, school, library, train, castle, spaceship..."),
+  description: z.string().describe("One sentence about what the place is like, especially how it would sound"),
+});
+export type MajorLocation = z.infer<typeof MajorLocation>;
+
+export const BookProfile = z.object({
+  language: z.string().describe("ISO 639-1 code of the book's language, e.g. 'tr' or 'en'"),
+  genre: z.array(z.string()),
+  era: z
+    .string()
+    .describe("Time and place setting, e.g. '1920s Istanbul' or 'far future'. Explicit dates in the text win over impressions."),
+  world: z.object({
+    fantastical: z.boolean(),
+    rules: z.string().describe("Rules of the world: magic, technology, society"),
+  }),
+  tone: z.array(z.string()),
+  mainCharacters: z.array(z.object({ name: z.string(), role: z.string() })),
+  majorLocations: z
+    .array(MajorLocation)
+    .describe("8-15 places where much of the book happens and that each have a distinct sound world; fewer for short books"),
+  centralTheme: z.string(),
+  synopsis: z.string(),
+});
+export type BookProfile = z.infer<typeof BookProfile>;
+
+/** Profiles written before majorLocations called the list recurringLocations. */
+export function majorLocationsOf(profile: unknown): MajorLocation[] {
+  const p = profile as { majorLocations?: MajorLocation[]; recurringLocations?: MajorLocation[] } | null;
+  return p?.majorLocations ?? p?.recurringLocations ?? [];
+}
+
+export const ChunkSummary = z.object({
+  summary: z.string(),
+  locations: z.array(z.object({ name: z.string(), type: z.string(), description: z.string(), scenes: z.number().int() })),
+  characters: z.array(z.string()),
+});
+export type ChunkSummary = z.infer<typeof ChunkSummary>;
+
+export const SceneSlice = z.object({
+  startParagraph: z.number().int().describe("Paragraph id where the scene starts"),
+  reason: z.string().describe("Short explanation of what changes at this boundary"),
+  location: z.string().describe('Slug of one of the MAJOR LOCATIONS, or "other"'),
+  otherLocationName: z.string().nullable().describe('Name of the place when location is "other"; otherwise null'),
+  locationType: z.string().describe("library, train, street, forest, house..."),
+  indoor: z.boolean(),
+  bed: z.enum(PLACE_BED_KEYS).describe("Closest catalog sound bed for the place; 'none' for quiet places"),
+  weather: z.enum(WEATHER_KEYS).describe("Audible weather during the scene; 'none' unless the text says so"),
+  emotions: z.object({
+    joy: z.number().min(0).max(100).describe("Happiness / warmth / relief for the reader in THIS book"),
+    sadness: z.number().min(0).max(100).describe("Grief / tenderness / loss for the reader in THIS book"),
+    excitement: z
+      .number()
+      .min(0)
+      .max(100)
+      .describe("Arousal / pulse / anticipation (valence-neutral; joy vs fear decide bright vs dark music)"),
+    fear: z.number().min(0).max(100).describe("Dread / threat / anxiety for the reader in THIS book"),
+  }),
+  summary: z.string().describe("1 sentence in the book's language"),
+});
+export type SceneSlice = z.infer<typeof SceneSlice>;
+
+export const SceneWindow = z.object({
+  firstSceneContinuesPrevious: z
+    .boolean()
+    .describe("True if the first paragraph of this window continues the scene from the PREVIOUS CONTEXT"),
+  scenes: z.array(SceneSlice),
+});
+export type SceneWindow = z.infer<typeof SceneWindow>;
+
+export const LocationSound = z.object({
+  slug: z.string().describe("Slug of the location exactly as given"),
+  layers: z
+    .array(
+      z
+        .string()
+        .min(12)
+        .max(SFX_PROMPT_BODY_MAX)
+        .describe("Short English SFX prompt for one continuous ambient layer of this place in THIS book"),
+    )
+    .min(1)
+    .max(MAX_PLACE_LAYERS)
+    .describe("1–3 AI-invented continuous ambient layers for this place; not catalog keys"),
+});
+
+export const EmotionTheme = z.object({
+  emotion: z.enum(EMOTION_THEME_KEYS),
+  prompt: z
+    .string()
+    .describe(
+      "Studio-brief English prompt for this emotion's instrumental variant; first sentence must name the emotion and valence (e.g. positive excitement / dark suspense)",
+    ),
+  negativePrompt: z
+    .string()
+    .describe(
+      "Comma-separated exclusions; always includes vocals, lyrics, singing, drums, drops; also exclude the opposite valence for this emotion",
+    ),
+});
+
+export const MusicIdentity = z.object({
+  genre: z.string().describe('Musical genre/style, e.g. "chamber folk", "dark orchestral ambient"'),
+  instrumentation: z.array(z.string()).describe("3-6 instruments fitting the era and world"),
+  tempoBpm: z.number().int().describe("Tempo, usually 60-100 for reading"),
+  key: z.string().describe('e.g. "D minor"'),
+  leitmotif: z.string().describe("The recurring melodic idea in words"),
+  avoid: z.array(z.string()).describe("Instruments/styles that would break the world (e.g. synths in a medieval book)"),
+  themePrompt: z.string().describe("Full English prompt for the calm/neutral instrumental main theme"),
+  themeNegativePrompt: z.string().describe("Comma-separated things to exclude; always includes vocals, lyrics, singing"),
+  emotionThemes: z
+    .array(EmotionTheme)
+    .length(EMOTION_THEME_KEYS.length)
+    .describe("Exactly one variant for each theme key (joy, sadness, excitement_bright, excitement_dark, fear)"),
+  magicalAmbiencePrompt: z
+    .string()
+    .max(SFX_PROMPT_BODY_MAX)
+    .nullable()
+    .describe(
+      `Only when magical ambience is needed: short English continuous enchanted bed for THIS world (max ${SFX_PROMPT_BODY_MAX} chars); otherwise null`,
+    ),
+  locationSounds: z
+    .array(LocationSound)
+    .describe("One entry for every location listed under LOCATIONS NEEDING LAYERS; AI invents short SFX layer prompts from the book"),
+});
+export type MusicIdentity = z.infer<typeof MusicIdentity>;

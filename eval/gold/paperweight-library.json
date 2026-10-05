@@ -1,0 +1,49 @@
+{
+  "title": "The Paperweight Library",
+  "paragraphCount": 73,
+  "note": "Draft annotation by the assistant; review and adjust. Boundaries: 'alts' are equally valid positions, 'optional' boundaries are neither required nor penalised. 'beds' lists acceptable catalog beds, 'weather' acceptable weather layers.",
+  "boundaries": [
+    { "at": 16, "alts": [17], "why": "days later, interview at the university" },
+    { "at": 28, "why": "weeks later, cleaning routine in the Old Library" },
+    { "at": 31, "optional": true, "why": "she notices the paperweight" },
+    { "at": 46, "alts": [44, 45, 47], "optional": true, "why": "Jack appears; same library, no change of place" },
+    { "at": 58, "alts": [66], "why": "she is inside the dome" }
+  ],
+  "segments": [
+    {
+      "from": 0,
+      "to": 15,
+      "location": ["home", "house", "front room", "living", "mavis"],
+      "beds": ["none", "fireplace"],
+      "weather": ["none"]
+    },
+    {
+      "from": 16,
+      "to": 27,
+      "location": ["hall", "corridor", "assembly", "university", "interview", "office"],
+      "beds": ["none", "crowd_murmur", "classroom"],
+      "weather": ["none"]
+    },
+    {
+      "from": 28,
+      "to": 45,
+      "location": ["library"],
+      "beds": ["none", "magical"],
+      "weather": ["none"]
+    },
+    {
+      "from": 46,
+      "to": 57,
+      "location": ["library", "paperweight", "dome"],
+      "beds": ["none", "magical"],
+      "weather": ["none"]
+    },
+    {
+      "from": 58,
+      "to": 72,
+      "location": ["paperweight", "dome", "glass", "miniature", "inside"],
+      "beds": ["none", "magical", "crowd_murmur", "cafe_restaurant", "market_bustle", "city_street"],
+      "weather": ["none"]
+    }
+  ]
+}
