@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		28A100013073BD2E00F5B26B /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 28A100023073BD2E00F5B26B /* Supabase */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		28F5EE2E3073BD2E00F5B26B /* book-music.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "book-music.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -23,6 +27,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				28A100013073BD2E00F5B26B /* Supabase in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -65,6 +70,7 @@
 			);
 			name = "book-music";
 			packageProductDependencies = (
+				28A100023073BD2E00F5B26B /* Supabase */,
 			);
 			productName = "book-music";
 			productReference = 28F5EE2E3073BD2E00F5B26B /* book-music.app */;
@@ -94,6 +100,9 @@
 			);
 			mainGroup = 28F5EE253073BD2E00F5B26B;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				28A100033073BD2E00F5B26B /* XCRemoteSwiftPackageReference "supabase-swift" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 28F5EE2F3073BD2E00F5B26B /* Products */;
 			projectDirPath = "";
@@ -332,6 +341,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		28A100033073BD2E00F5B26B /* XCRemoteSwiftPackageReference "supabase-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/supabase/supabase-swift";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.5.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		28A100023073BD2E00F5B26B /* Supabase */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 28A100033073BD2E00F5B26B /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = Supabase;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 28F5EE263073BD2E00F5B26B /* Project object */;
 }

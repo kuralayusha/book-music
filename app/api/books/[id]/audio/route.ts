@@ -1,24 +1,21 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { requireUserFromRequest } from "@/lib/supabase/request";
 import { hasActiveRun } from "@/lib/pipeline/runner";
 import { launchRun } from "@/lib/pipeline/launch";
 import { estimateAudio, parseAudioSteps } from "@/lib/audio/estimate";
 import { parseMusicBackend, parseSfxBackend, type AudioMusicBackend, type AudioSfxBackend } from "@/lib/audio";
 
-async function authorize(id: string) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+async function authorize(request: Request, id: string) {
+  const auth = await requireUserFromRequest(request);
+  if (!auth) return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
 
-  const { data: book } = await supabase
+  const { data: book } = await auth.supabase
     .from("book_music_books")
     .select("id, status")
     .eq("id", id)
     .maybeSingle();
   if (!book) return { error: NextResponse.json({ error: "Book not found" }, { status: 404 }) };
-  return { supabase, user, book };
+  return { supabase: auth.supabase, user: auth.user, book };
 }
 
 function providersFrom(search: URLSearchParams, body?: { music?: string; emotionMusic?: string; sfx?: string }) {
@@ -52,7 +49,7 @@ function missingKeys(
 
 export async function GET(request: Request, ctx: RouteContext<"/api/books/[id]/audio">) {
   const { id } = await ctx.params;
-  const auth = await authorize(id);
+  const auth = await authorize(request, id);
   if (auth.error) return auth.error;
   const search = new URL(request.url).searchParams;
   const only = parseAudioSteps(search.get("only"));
@@ -62,7 +59,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/books/[id]/a
 
 export async function POST(request: Request, ctx: RouteContext<"/api/books/[id]/audio">) {
   const { id } = await ctx.params;
-  const auth = await authorize(id);
+  const auth = await authorize(request, id);
   if (auth.error) return auth.error;
   if (auth.book.status !== "ready") {
     return NextResponse.json({ error: "Önce kitabın metin işlemi tamamlanmalı." }, { status: 409 });

@@ -1,24 +1,22 @@
-//
-//  ContentView.swift
-//  book-music
-//
-//  Created by Yusha Kuralay on 5.10.2026.
-//
-
 import SwiftUI
 
 struct ContentView: View {
+    @Environment(AppSession.self) private var session
+
     var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
+        Group {
+            if session.isBootstrapping {
+                ProgressView("Book Music")
+            } else if session.isAuthenticated {
+                LibraryView()
+            } else {
+                LoginView()
+            }
         }
-        .padding()
     }
 }
 
 #Preview {
     ContentView()
+        .environment(AppSession())
 }

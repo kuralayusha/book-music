@@ -1,16 +1,14 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { requireUserFromRequest } from "@/lib/supabase/request";
 import { hasActiveRun, userHasActiveTextRun } from "@/lib/pipeline/runner";
 import { updateBook } from "@/lib/pipeline/data";
 import { launchRun } from "@/lib/pipeline/launch";
 
 export async function POST(request: Request, ctx: RouteContext<"/api/books/[id]/process">) {
   const { id } = await ctx.params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireUserFromRequest(request);
+  if (!auth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { supabase, user } = auth;
 
   const { data: book } = await supabase
     .from("book_music_books")

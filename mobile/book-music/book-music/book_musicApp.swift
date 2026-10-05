@@ -1,17 +1,16 @@
-//
-//  book_musicApp.swift
-//  book-music
-//
-//  Created by Yusha Kuralay on 5.10.2026.
-//
-
 import SwiftUI
 
 @main
 struct book_musicApp: App {
+    @State private var session = AppSession()
+
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .environment(session)
+                .task {
+                    await session.bootstrap()
+                }
         }
     }
 }
