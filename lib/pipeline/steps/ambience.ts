@@ -13,7 +13,11 @@ export const ambienceStep: StepFn = async (ctx, { progress, deadline }) => {
   const layers = locationLayerMap(locations);
   const beds = await usedBeds(ctx.bookId, layers);
   const existing = await ambienceTracks(ctx.bookId, beds, locations);
-  const missing = beds.filter((b) => !existing.has(b));
+  const missing = beds.filter((b) => {
+    if (!existing.has(b)) return true;
+    if (!ctx.force) return false;
+    return isLocationBed(b) || b === "magical";
+  });
 
   await logEvent(ctx, "ambience", "info", "Arka plan yatakları", {
     used: beds,

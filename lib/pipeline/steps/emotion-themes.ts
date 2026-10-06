@@ -6,9 +6,9 @@ import {
   emotionGenerationNegative,
   emotionGenerationPrompt,
   EMOTION_LABELS,
+  tintEmotionPlan,
   type EmotionThemeKey,
 } from "@/lib/ai/emotions";
-import { withThemeConditioning } from "@/lib/audio/elevenlabs";
 import { musicProvider, THEME_DURATION_SECONDS } from "@/lib/audio";
 import { generateTrack } from "@/lib/audio/generate";
 import { emotionThemeTracks, selectedTheme } from "@/lib/audio/store";
@@ -44,15 +44,10 @@ export const emotionThemesStep: StepFn = async (ctx, { progress, deadline }) => 
   }
 
   const theme = await selectedTheme(ctx.bookId);
-  const themeSongId = (theme?.meta as { elevenlabsSongId?: string } | null)?.elevenlabsSongId ?? null;
-  if (!themeSongId) {
-    await logEvent(ctx, "emotion_themes", "warn", "Ana tema song_id yok; duygu planları koşulsuz üretilecek", {
-      themeId: theme?.id ?? null,
-    });
-  }
 
   const existing = await emotionThemeTracks(ctx.bookId);
   const missing = EMOTION_THEME_KEYS.filter((e) => {
+    if (ctx.force) return true;
     const track = existing.get(e);
     const want = byEmotion.get(e)!;
     const wantPrompt = emotionGenerationPrompt(want.prompt, e);
@@ -62,7 +57,7 @@ export const emotionThemesStep: StepFn = async (ctx, { progress, deadline }) => 
   await logEvent(ctx, "emotion_themes", "info", "Duygu temaları", {
     ready: EMOTION_THEME_KEYS.filter((e) => !missing.includes(e)),
     toGenerate: missing,
-    conditionedFrom: themeSongId,
+    relatedThemeId: theme?.id ?? null,
   });
 
   if (!missing.length) {
@@ -85,9 +80,8 @@ export const emotionThemesStep: StepFn = async (ctx, { progress, deadline }) => 
     await progress(done / THEME_COUNT, `${EMOTION_LABELS[emotion]} üretiliyor (ElevenLabs)`);
 
     const basePlan = toCompositionPlanInput(spec.plan);
-    const strength =
-      emotion === "fear" || emotion === "excitement_dark" ? ("medium" as const) : ("high" as const);
-    const plan = themeSongId ? withThemeConditioning(basePlan, themeSongId, strength) : basePlan;
+    // No audio conditioning: song_id on 8–28s made every variant a clone with a mid-track tint.
+    const plan = tintEmotionPlan(basePlan, emotion);
 
     await generateTrack({
       maxAttempts: 3,
@@ -105,14 +99,14 @@ export const emotionThemesStep: StepFn = async (ctx, { progress, deadline }) => 
       meta: {
         emotion,
         emotionLabel: EMOTION_LABELS[emotion],
-        conditionedFromSongId: themeSongId,
-        compositionPlan: spec.plan,
+        relatedThemeId: theme?.id ?? null,
+        compositionPlan: plan,
       },
       path: (id) => `books/${ctx.userId}/${ctx.bookId}/theme-${emotion}-${id}`,
       generate: () =>
         provider.generateMusicFromPlan({
           plan,
-          storeForInpainting: true,
+          storeForInpainting: false,
         }),
     });
     done++;
@@ -122,7 +116,7 @@ export const emotionThemesStep: StepFn = async (ctx, { progress, deadline }) => 
   await logEvent(ctx, "emotion_themes", "info", "Duygu temaları hazır", {
     model: provider.model,
     generated: missing,
-    conditionedFrom: themeSongId,
+    relatedThemeId: theme?.id ?? null,
   });
   await progress(1);
 };

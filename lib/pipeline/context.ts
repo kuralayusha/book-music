@@ -7,6 +7,8 @@ export type PipelineContext = {
   bookId: string;
   userId: string;
   providers?: { music: AudioMusicBackend; emotionMusic: AudioMusicBackend; sfx: AudioSfxBackend };
+  /** Re-generate audio even if a matching track already exists. */
+  force?: boolean;
 };
 
 export type LogLevel = "debug" | "info" | "warn" | "error";

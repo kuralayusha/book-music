@@ -60,6 +60,64 @@ function headerSongId(headers: Headers | undefined | null): string | null {
   return headers.get("song-id") ?? headers.get("Song-Id") ?? null;
 }
 
+/** Always appended so composition_plan (which cannot use force_instrumental) stays wordless. */
+const INSTRUMENTAL_NEGATIVES = [
+  "vocals",
+  "lyrics",
+  "singing",
+  "spoken word",
+  "narration",
+  "voiceover",
+  "female vocals",
+  "male vocals",
+  "talking",
+  "choir",
+  "rap",
+];
+
+const VOCAL_STYLE = /vocal|lyric|sing|choir|spoken|narrat|voiceover|rap|talking/i;
+
+function uniqueStyles(styles: string[]) {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of styles) {
+    const s = raw.trim();
+    if (!s) continue;
+    const key = s.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(s);
+  }
+  return out;
+}
+
+/**
+ * ElevenLabs treats composition_plan chunk `text` as lyrics.
+ * Prose like "Celesta states the motif…" is spoken/sung — keep only [Section] + {instrumental}.
+ */
+export function instrumentalChunkText(raw: string, fallback = "Instrumental"): string {
+  const bracket = raw.match(/\[([^\]]+)\]/);
+  let label = (bracket?.[1] ?? fallback).trim();
+  label = label.split(/[-–—:]/)[0]?.trim() || fallback;
+  if (label.length > 28) label = fallback;
+  return `[${label}]\n{instrumental}`;
+}
+
+export function ensureInstrumentalPlan(plan: CompositionPlanInput): CompositionPlanInput {
+  return {
+    chunks: plan.chunks.map((chunk, i) => ({
+      ...chunk,
+      text: instrumentalChunkText(chunk.text, i === 0 ? "Intro" : `Section ${i + 1}`),
+      positiveStyles: uniqueStyles([
+        ...(i === 0 ? ["instrumental only", "no vocals", "reading underscore"] : ["instrumental only"]),
+        ...chunk.positiveStyles.filter((s) => !VOCAL_STYLE.test(s)),
+        "great production quality",
+      ]).slice(0, 50),
+      negativeStyles: uniqueStyles([...INSTRUMENTAL_NEGATIVES, ...(chunk.negativeStyles ?? [])]).slice(0, 50),
+    })),
+  };
+}
+
 function toApiChunk(chunk: CompositionChunk) {
   const base: Record<string, unknown> = {
     text: chunk.text,
@@ -89,10 +147,11 @@ async function composePlan(opts: {
   plan: CompositionPlanInput;
   storeForInpainting?: boolean;
 }): Promise<AudioResult> {
+  const plan = ensureInstrumentalPlan(opts.plan);
   try {
     const { data: stream, rawResponse } = await eleven()
       .music.compose({
-        compositionPlan: toApiPlan(opts.plan) as never,
+        compositionPlan: toApiPlan(plan) as never,
         modelId: "music_v2_5",
         storeForInpainting: opts.storeForInpainting ?? false,
       })
@@ -110,11 +169,11 @@ async function composePlan(opts: {
   }
 }
 
-/** Apply conditioning_ref on the first generation chunk (and copy strength). */
+/** Motif hint on the first chunk only — later chunks must be free to change colour. */
 export function withThemeConditioning(
   plan: CompositionPlanInput,
   songId: string,
-  strength: ConditionStrength = "high",
+  strength: ConditionStrength = "medium",
   range = ELEVENLABS_MOTIF_RANGE,
 ): CompositionPlanInput {
   if (!plan.chunks.length) throw new Error("composition plan has no chunks");
@@ -126,11 +185,7 @@ export function withThemeConditioning(
             conditioningRef: { songId, range: { startMs: range.startMs, endMs: range.endMs } },
             conditionStrength: strength,
           }
-        : {
-            ...c,
-            conditioningRef: { songId, range: { startMs: range.startMs, endMs: range.endMs } },
-            conditionStrength: strength === "xhigh" ? "high" : strength,
-          },
+        : c,
     ),
   };
 }
@@ -156,6 +211,10 @@ export function buildLoopGluePlanChunks(
     "vocals",
     "lyrics",
     "singing",
+    "spoken word",
+    "narration",
+    "voiceover",
+    "female vocals",
     "drums",
     "drops",
     "long silence",
@@ -167,7 +226,7 @@ export function buildLoopGluePlanChunks(
     chunks: [
       { songId, range },
       {
-        text: "[Glue] Smooth join from end of motif back to start; same key and instruments; steady soft reading underscore",
+        text: "[Glue]\n{instrumental}",
         durationMs: ELEVENLABS_LOOP_GLUE_MS,
         positiveStyles: positives,
         negativeStyles: negatives,

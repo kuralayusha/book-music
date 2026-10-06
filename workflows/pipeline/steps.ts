@@ -20,6 +20,8 @@ export async function runSliceStep(args: RunArgs, step: StepName, slice: number)
     const { attempt } = getStepMetadata();
     console.error(`[book-music:${args.bookId.slice(0, 8)}:${step}] slice ${slice} attempt ${attempt} failed:`, message);
     if (isTransient(message)) throw err;
+    // Wrap as FatalError so the workflow does not retry the whole director DAG;
+    // keep the original message so the UI/DB show the real cause.
     throw new FatalError(message);
   }
 }

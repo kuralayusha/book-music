@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { PIPELINES, type RunKind, type StepName } from "./types";
+import { PIPELINES, AUDIO_PARALLEL_STEPS, type RunKind, type StepName } from "./types";
 
 /** Text steps scale with the book (ms per 1000 chars); audio steps take about the same time for any book (ms). */
 const SCALES_WITH_TEXT = new Set<StepName>(PIPELINES.text);
@@ -10,9 +10,8 @@ const DEFAULT_MS: Record<StepName, number> = {
   profile: 400,
   scenes: 1200,
   locations: 20,
-  sound_identity: 150_000,
+  sound_identity: 90_000,
   theme: 90_000,
-  theme_loop: 60_000,
   emotion_themes: 210_000,
   ambience: 60_000,
 };
@@ -70,17 +69,22 @@ export async function estimateRemainingMs(
   const charCount = book.charCount;
   const chars = charCount ?? 50_000;
   let total = 0;
+  const parallelLeft: number[] = [];
+  const parallel = new Set<string>(AUDIO_PARALLEL_STEPS);
   for (const step of PIPELINES[kind]) {
     const s = byStep.get(step);
     if (s && s.status !== "pending" && s.status !== "running") continue;
     const full = SCALES_WITH_TEXT.has(step) ? (rate(step) * chars) / 1000 : rate(step);
+    let left: number;
     if (s?.status === "running") {
       const elapsed = s.started_at ? Date.now() - new Date(s.started_at).getTime() : 0;
       const progress = s.progress ?? 0;
-      total += progress > 0 ? full * (1 - progress) : Math.max(full - elapsed, full * 0.1);
+      left = progress > 0 ? full * (1 - progress) : Math.max(full - elapsed, full * 0.1);
     } else {
-      total += full;
+      left = full;
     }
+    if (kind === "audio" && parallel.has(step)) parallelLeft.push(left);
+    else total += left;
   }
-  return total;
+  return total + (parallelLeft.length ? Math.max(...parallelLeft) : 0);
 }

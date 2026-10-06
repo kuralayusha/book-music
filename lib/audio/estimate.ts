@@ -1,5 +1,5 @@
 import "server-only";
-import { PIPELINES, type StepOf } from "@/lib/pipeline/types";
+import { PIPELINES } from "@/lib/pipeline/types";
 import { isLocationBed, type BedKey } from "@/lib/ai/ambience";
 import { EMOTION_THEME_KEYS } from "@/lib/ai/emotions";
 import {
@@ -7,20 +7,22 @@ import {
   musicModelId,
   sfxModelId,
   THEME_DURATION_SECONDS,
-  THEME_LOOP_GLUE_SECONDS,
   type AudioMusicBackend,
   type AudioSfxBackend,
 } from "./index";
 import { audioCost } from "./prices";
+import type { AudioStep } from "./scopes";
 import { ambienceTracks, emotionThemeTracks, locationLayerMap, soundLocations, usedBeds } from "./store";
 
-export type AudioStep = StepOf<"audio">;
+export type { AudioStep } from "./scopes";
 
-/** Agentic orchestra (chef + ~7 specialists + ≤2 revisions). */
-export const DIRECTOR_ESTIMATE_USD = 0.25;
+/** World brief + composition + SFX + one critic (no chef loop). */
+export const DIRECTOR_ESTIMATE_USD = 0.12;
 
 export type AudioEstimateOpts = {
   only?: AudioStep[] | null;
+  /** User asked to regenerate even if matching tracks already exist. */
+  force?: boolean;
   music?: AudioMusicBackend;
   emotionMusic?: AudioMusicBackend;
   sfx?: AudioSfxBackend;
@@ -56,26 +58,28 @@ export function parseAudioSteps(value: string | null): AudioStep[] | null {
 export async function estimateAudio(bookId: string, opts: AudioEstimateOpts | AudioStep[] | null = {}): Promise<AudioEstimate> {
   const normalized: AudioEstimateOpts = Array.isArray(opts) || opts === null ? { only: opts } : opts;
   const steps = normalized.only ?? [...PIPELINES.audio];
+  const force = normalized.force ?? false;
   const redesign = steps.includes("sound_identity");
   const locations = redesign ? new Map() : await soundLocations(bookId);
   const beds = await usedBeds(bookId, locationLayerMap(locations));
   const existing = await ambienceTracks(bookId, beds, redesign ? new Map() : locations);
-  const newBeds = beds.filter((b) => !existing.has(b));
+  const newBeds = beds.filter((b) => {
+    if (!existing.has(b)) return true;
+    if (!force && !redesign) return false;
+    return isLocationBed(b) || b === "magical";
+  });
 
   const musicModel = musicModelId();
   const emotionMusicModel = musicModelId();
   const sfxModel = sfxModelId();
   const directorUsd = redesign ? DIRECTOR_ESTIMATE_USD : 0;
   const themeUsd = steps.includes("theme") ? audioCost(musicModel, THEME_DURATION_SECONDS) ?? 0 : 0;
-  // Glue pass ≈ two motif slices (~20s) + glue (~5s) billed as ~25s of generation.
-  const themeLoopUsd = steps.includes("theme_loop")
-    ? audioCost(musicModel, THEME_LOOP_GLUE_SECONDS + 20) ?? 0
-    : 0;
+  const themeLoopUsd = 0;
 
   let emotionThemesToGenerate = 0;
   let emotionThemesUsd = 0;
   if (steps.includes("emotion_themes")) {
-    if (redesign) {
+    if (force || redesign) {
       emotionThemesToGenerate = EMOTION_THEME_KEYS.length;
     } else {
       const ready = await emotionThemeTracks(bookId);

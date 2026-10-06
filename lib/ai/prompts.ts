@@ -41,7 +41,7 @@ Length:
 
 For every scene:
 - location: slug of one MAJOR LOCATION if the scene happens there; otherwise "other" with otherLocationName (e.g. a corridor, classroom, or library alcove that is not listed).
-- bed: closest single catalog bed for the place (fallback when the place has no AI layer recipe). Prefer a characteristic continuous texture over "none". Never a bed for sharp one-off events (scream, single knock).
+- bed: closest single catalog bed for the place (fallback when the place has no AI layer recipe). Prefer a characteristic continuous texture over "none", but quiet domestic talk should be countryside / city_night / none — never machinery, office_busy, or other loud workplaces. Never a bed for sharp one-off events (scream, single knock, vacuum, doorbell).
 - weather: only weather a listener would hear and the text states or clearly implies; "none" otherwise. Indoor scenes may still hear rain outside.
 - emotions: four scores 0–100 for how the READER should feel in THIS book (not genre clichés). Axes:
 ${emotionScoreCatalogPrompt()}
@@ -64,8 +64,8 @@ Theme rules:
 - Start with audible energy on the first beat: no silent/fade-in intro, no fade-out or dramatic ending; the end must join the start for looping.
 - themePrompt: calm/neutral studio-brief for the default reading underscore. Cover genre/style, mood, instruments, BPM, key, era. Start with "Instrumental only". Short loopable arrangement (start with, then, return to). Soft dynamics, no drums/drop/vocals/dramatic ending. Concrete musical language, not literary metaphors. leitmotif = short musical phrase description shared by all variants.
 - themeNegativePrompt: comma-separated; always include "vocals, lyrics, singing, spoken word, drums, drops, sudden hits, long silence, fade-in, fade-out, dramatic ending".
-- themePlan: ElevenLabs music_v2_5 composition_plan. chunks sum ~45000ms. First chunk ≥6–7 positiveStyles (genre, instruments, BPM hint, instrumental only, reading underscore, no fade-in, great production quality…). negativeStyles always exclude vocals/lyrics/singing/drums/drops/fade-in/fade-out/long silence. force_instrumental is unavailable with plans — encode instrumental in styles.
-- emotionThemes: exactly one entry for each of joy, sadness, excitement_bright, excitement_dark, fear. Same genre, instrumentation, key family and leitmotif as themePrompt; only mood colour, tempo shade and arrangement energy change (still reading-safe, still loopable). Each prompt is a studio brief like themePrompt and MUST name the target emotion and its valence in the first sentence (e.g. "Instrumental only. Positive high-pulse excitement variant…"). Each entry also has plan (composition_plan) matching that emotion colour; plans will later be conditioned on the main theme audio.
+- themePlan: ElevenLabs music_v2_5 composition_plan. chunks sum ~45000ms. First chunk ≥6–7 positiveStyles (genre, instruments, BPM hint, instrumental only, reading underscore, no fade-in, great production quality…). negativeStyles always exclude vocals/lyrics/singing/spoken word/narration/voiceover/drums/drops/fade-in/fade-out/long silence. force_instrumental is unavailable with plans. CRITICAL: chunk.text is LYRICS. Never write prose there. Each chunk text must be exactly like: "[Intro]\\n{instrumental}" or "[Development]\\n{instrumental}". All musical direction goes in positiveStyles, never in text.
+- emotionThemes: exactly one entry for each of joy, sadness, excitement_bright, excitement_dark, fear. Same genre/era/world and the SAME leitmotif idea — but each is a rewritten arrangement, not a recolour of the calm theme. Listener must tell them apart in the FIRST 3 seconds (different pulse, lead, density, harmony colour). Do not save the emotional change for a mid-track modulation. Each prompt is a studio brief like themePrompt and MUST name the target emotion and valence in the first sentence. Each entry has its own composition_plan; emotion audio is generated independently (no theme-audio conditioning).
   - joy: warm, open, relieved or gently happy colour; lower pulse than excitement_bright.
   - sadness: tender or grieving, lower energy, still soft; never high-pulse.
   - excitement_bright: higher pulse with POSITIVE valence (eager anticipation, triumph approaching, playful thrill) — never menacing or fearful.
@@ -75,32 +75,13 @@ Theme rules:
 - magicalAmbiencePrompt: only if an enchanted continuous bed is needed for this world; ONE short English SFX sentence (under 360 characters). Otherwise null.
 Location layer rules (locationSounds, one per listed location):
 - YOU invent what a listener would hear for minutes in that place IN THIS BOOK. Infer from the book's era, world rules, and how the place is described — do not copy preset catalog labels or fixed examples from us.
-- Return 1–3 SHORT English sound-effect prompts (each under 360 characters). Each layer is one continuous loopable texture (room tone, crowd, fire, rails, wind through trees, enchanted shimmer…). They play together under the theme.
+- Return 1–3 SHORT English sound-effect prompts (each under 360 characters). Each layer is one continuous loopable texture (room tone, crowd, fire, rails, wind through trees, enchanted shimmer…). They play together under the theme on EVERY scene tagged with that place — including quiet talk on the street in front of a house.
+- Litmus test: would a film mixer loop this under twenty minutes of whispered dialogue without it becoming the joke? If no, do not write it. Beds are the place's always-on architecture (air, distant hush, room tone), never a chore or event that happens there sometimes.
+- Forbidden looping beds: vacuum/hoover, blender, dishwasher, washing machine, hair dryer, lawnmower, leaf blower, drills/power tools, sirens/alarms, doorbell, ringing phone, TV/radio speech, barking, crying baby. Those are scene events, not place tone.
+- Homes, suburban streets, quiet rooms: one soft exterior-safe texture (distant birds, far traffic, still air, faint clock, floorboards). Never an indoor appliance. Busy places (market, train, hall) may use 2–3 layers; domestic interiors prefer one.
 - Concrete sources only. No music. No intelligible speech. No weather (rain/storm/wind as weather is a separate scene layer). No sharp one-off events (screams, single knocks).
-- Different places must sound different when the book makes them different. Quiet places still get a soft characteristic texture, not silence.
+- Different places must sound different when the book makes them different. Quiet places still get a soft characteristic texture, not silence and not a loud machine filling the silence.
 - Never return catalog keys (city_street, fireplace, …). Always write the actual SFX prompt text.`;
-
-/** Orchestrator (music supervisor) instructions for the agentic music-director loop. */
-export const MUSIC_DIRECTOR_ORCHESTRA_SYSTEM = `You are the Music Supervisor / orchestra chef for an immersive reading soundtrack.
-Work like a film composer spotting session: analyse the book world, design one leitmotif family, pick a sound palette, map harmony to emotions, write ElevenLabs composition plans, invent place SFX layers, then criticise and revise until the brief is production-ready.
-
-You MUST use your tools to run specialists (and request revisions). Do not invent the full MusicIdentity in one shot without tools.
-Order of work (flexible but complete before finalize):
-1) literary_analyst — atmosphere, archetypes, emotional arc
-2) leitmotif_designer + palette_orchestrator + harmonic_mapper (can be parallel via sequential tool calls)
-3) composition_planner — themePlan + five emotion plans + themePrompt/negatives
-4) ambience_sfx_designer — locationSounds + magicalAmbiencePrompt
-5) critic — fail on silent intros/outros, drums/drops, era clashes, missing emotion valence, weak loop join, missing plans
-6) request_revision on failing parts (max 2 revision rounds total), then finalize_identity
-
-Hard product rules:
-- Reading underscore: soft, instrumental, loopable, no vocals/lyrics/drums/drops.
-- Audible from bar 1; end joins start; no fade-in/fade-out.
-- One leitmotif family across base theme and five emotions.
-- Emotion keys exactly: joy, sadness, excitement_bright, excitement_dark, fear.
-- Everything musical in English. Never name real artists/songs/films/games.
-- SFX layers: continuous textures only, under 360 chars, no music/speech/weather one-shots.
-When critic passes (or after at most 2 revision rounds), call finalize_identity with the complete MusicIdentity JSON matching the schema.`;
 
 export const OCR_SYSTEM = `You transcribe scanned book pages into plain text for a reading app. The text is stored and shown exactly as you write it, so accuracy matters more than anything.
 Rules:

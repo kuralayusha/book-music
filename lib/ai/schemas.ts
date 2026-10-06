@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { MAX_PLACE_LAYERS, PLACE_BED_KEYS, SFX_PROMPT_BODY_MAX, WEATHER_KEYS } from "./ambience";
+import {
+  isIrritatingAmbiencePrompt,
+  MAX_PLACE_LAYERS,
+  PLACE_BED_KEYS,
+  SFX_PROMPT_BODY_MAX,
+  WEATHER_KEYS,
+} from "./ambience";
 import { EMOTION_THEME_KEYS } from "./emotions";
 
 export const MajorLocation = z.object({
@@ -82,7 +88,13 @@ export const LocationSound = z.object({
         .string()
         .min(12)
         .max(SFX_PROMPT_BODY_MAX)
-        .describe("Short English SFX prompt for one continuous ambient layer of this place in THIS book"),
+        .describe(
+          "Always-on English SFX bed for this place (room tone, distant hush). Never a chore/appliance/alarm/event such as vacuum, blender, doorbell, TV, barking",
+        )
+        .refine((s) => !isIrritatingAmbiencePrompt(s), {
+          message:
+            "SFX layer must be quiet always-on place tone, not a chore/appliance/alarm/event (no vacuum, blender, siren, doorbell, TV, barking)",
+        }),
     )
     .min(1)
     .max(MAX_PLACE_LAYERS)
@@ -94,7 +106,9 @@ export const CompositionChunkPlan = z.object({
     .string()
     .min(3)
     .max(800)
-    .describe("Section label in [brackets] plus optional short directions; no sung lyrics"),
+    .describe(
+      "ONLY a section label in [brackets] plus {instrumental} on the next line. Never sentences — ElevenLabs sings/speaks chunk text as lyrics.",
+    ),
   durationMs: z
     .number()
     .int()
@@ -172,7 +186,10 @@ export const MusicIdentity = z.object({
     .nullable()
     .describe(
       `Only when magical ambience is needed: short English continuous enchanted bed for THIS world (max ${SFX_PROMPT_BODY_MAX} chars); otherwise null`,
-    ),
+    )
+    .refine((s) => s == null || !isIrritatingAmbiencePrompt(s), {
+      message: "Magical bed must not be a chore/appliance/alarm/event sound",
+    }),
   locationSounds: z
     .array(LocationSound)
     .describe("One entry for every location listed under LOCATIONS NEEDING LAYERS; AI invents short SFX layer prompts from the book"),

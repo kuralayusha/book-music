@@ -1,16 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState } from "react";
-
-export type AudioScope = {
-  only: string | null;
-  label: string;
-  detail: string;
-  needsTheme: boolean;
-  needsEmotionThemes: boolean;
-  needsAmbience: boolean;
-};
+import { useEffect, useId, useMemo, useState } from "react";
+import { AUDIO_TARGETS, audioOnlyParam, type AudioTarget, type PromptMode } from "@/lib/audio/scopes";
 
 type Estimate = {
   totalUsd: number;
@@ -31,32 +23,52 @@ const usd = (n: number) => `$${n.toFixed(2)}`;
 
 export function AudioButtons({
   bookId,
-  scopes,
   disabled,
   hasTheme,
+  identityPlans,
 }: {
   bookId: string;
-  scopes: AudioScope[];
   disabled: boolean;
   hasTheme: boolean;
+  identityPlans: { theme: boolean; emotions: boolean };
 }) {
   const router = useRouter();
   const titleId = useId();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [scopeOnly, setScopeOnly] = useState<string | null>(scopes[0]?.only ?? null);
+  const [target, setTarget] = useState<AudioTarget>("all");
+  const [mode, setMode] = useState<PromptMode>(hasTheme ? "reuse" : "redesign");
   const [estimate, setEstimate] = useState<{ key: string; data: Estimate } | null>(null);
 
-  const scope = scopes.find((s) => s.only === scopeOnly) ?? scopes[0];
-  const estimateKey = scope ? `${scope.only ?? "all"}` : "";
+  const reuseOk =
+    target === "ambience" ||
+    (target === "theme" && identityPlans.theme) ||
+    (target === "emotions" && identityPlans.emotions) ||
+    (target === "all" && identityPlans.theme && identityPlans.emotions);
+  const promptMode: PromptMode = mode === "reuse" && !reuseOk ? "redesign" : mode;
+  const only = audioOnlyParam(target, promptMode);
+  const estimateKey = `${target}:${promptMode}`;
   const currentEstimate = estimate?.key === estimateKey ? estimate.data : null;
 
+  const modeHint = useMemo(() => {
+    if (promptMode === "redesign") {
+      return target === "all"
+        ? "Mevcut promptlar göz ardı edilir; orkestra her şeyi baştan yazar, ardından sesler üretilir."
+        : "Orkestra ilgili promptları baştan yazar, sonra seçilen sesler üretilir.";
+    }
+    return "Kayıtlı prompt / composition plan ile yeniden üretilir; orkestra çalışmaz.";
+  }, [promptMode, target]);
+
   useEffect(() => {
-    if (!open || !scope || !estimateKey) return;
+    if (mode === "reuse" && !reuseOk) setMode("redesign");
+  }, [mode, reuseOk]);
+
+  useEffect(() => {
+    if (!open) return;
     const ac = new AbortController();
-    const qs = new URLSearchParams();
-    if (scope.only) qs.set("only", scope.only);
+    const qs = new URLSearchParams({ force: "1" });
+    if (only) qs.set("only", only);
     const key = estimateKey;
     fetch(`/api/books/${bookId}/audio?${qs}`, { signal: ac.signal })
       .then(async (res) => {
@@ -72,16 +84,15 @@ export function AudioButtons({
         setError(err instanceof Error ? err.message : String(err));
       });
     return () => ac.abort();
-  }, [open, bookId, scope, estimateKey]);
+  }, [open, bookId, only, estimateKey]);
 
   async function start() {
-    if (!scope) return;
     setBusy(true);
     setError(null);
     const res = await fetch(`/api/books/${bookId}/audio`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ only: scope.only }),
+      body: JSON.stringify({ only, force: true }),
     });
     if (!res.ok) setError((await res.json().catch(() => null))?.error ?? `HTTP ${res.status}`);
     else setOpen(false);
@@ -97,7 +108,11 @@ export function AudioButtons({
       {error && !open && <span className="text-sm text-red-700">{error}</span>}
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="presentation" onClick={() => !busy && setOpen(false)}>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          role="presentation"
+          onClick={() => !busy && setOpen(false)}
+        >
           <div
             role="dialog"
             aria-modal="true"
@@ -109,22 +124,77 @@ export function AudioButtons({
               Ses üretimi
             </h3>
             <p className="mt-1 text-sm text-zinc-500">
-              ElevenLabs Music v2.5 (composition plan) + SFX. Kapsamı seç; tahmini maliyet güncellenir.
+              ElevenLabs Music v2.5 + SFX. Önce kapsamı, sonra prompt davranışını seç.
             </p>
 
             <fieldset className="mt-4">
               <legend className="text-sm font-medium">Ne üretilecek</legend>
               <div className="mt-2 flex flex-col gap-2">
-                {scopes.map((s) => (
-                  <label key={s.only ?? "all"} className="flex cursor-pointer gap-2 rounded-md border border-zinc-200 p-2 text-sm has-[:checked]:border-zinc-900">
-                    <input type="radio" name="audio-scope" className="mt-0.5" checked={scopeOnly === s.only} onChange={() => setScopeOnly(s.only)} />
+                {AUDIO_TARGETS.map((t) => (
+                  <label
+                    key={t.id}
+                    className="flex cursor-pointer gap-2 rounded-md border border-zinc-200 p-2 text-sm has-[:checked]:border-zinc-900"
+                  >
+                    <input
+                      type="radio"
+                      name="audio-target"
+                      className="mt-0.5"
+                      checked={target === t.id}
+                      onChange={() => setTarget(t.id)}
+                    />
                     <span>
-                      <span className="font-medium">{s.label}</span>
-                      <span className="mt-0.5 block text-xs text-zinc-500">{s.detail}</span>
+                      <span className="font-medium">{t.label}</span>
+                      <span className="mt-0.5 block text-xs text-zinc-500">{t.detail}</span>
                     </span>
                   </label>
                 ))}
               </div>
+            </fieldset>
+
+            <fieldset className="mt-4">
+              <legend className="text-sm font-medium">Promptlar</legend>
+              <div className="mt-2 flex flex-col gap-2">
+                <label
+                  className={`flex gap-2 rounded-md border border-zinc-200 p-2 text-sm has-[:checked]:border-zinc-900 ${
+                    reuseOk ? "cursor-pointer" : "cursor-not-allowed opacity-60"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="audio-prompts"
+                    className="mt-0.5"
+                    checked={promptMode === "reuse"}
+                    disabled={!reuseOk}
+                    onChange={() => setMode("reuse")}
+                  />
+                  <span>
+                    <span className="font-medium">Var olan promptları kullan</span>
+                    <span className="mt-0.5 block text-xs text-zinc-500">
+                      {reuseOk
+                        ? "Kayıtlı plan ve SFX cümleleriyle yalnızca ses yeniden üretilir."
+                        : "Bu kapsam için kayıtlı prompt/plan yok."}
+                    </span>
+                  </span>
+                </label>
+                <label className="flex cursor-pointer gap-2 rounded-md border border-zinc-200 p-2 text-sm has-[:checked]:border-zinc-900">
+                  <input
+                    type="radio"
+                    name="audio-prompts"
+                    className="mt-0.5"
+                    checked={promptMode === "redesign"}
+                    onChange={() => setMode("redesign")}
+                  />
+                  <span>
+                    <span className="font-medium">Promptları baştan oluştur</span>
+                    <span className="mt-0.5 block text-xs text-zinc-500">
+                      {target === "all"
+                        ? "Her şey en baştan: orkestra mevcut promptları yok sayar."
+                        : "Orkestra bu kapsamın promptlarını yeniden yazar."}
+                    </span>
+                  </span>
+                </label>
+              </div>
+              <p className="mt-2 text-xs text-zinc-500">{modeHint}</p>
             </fieldset>
 
             <div className="mt-4 rounded-md bg-zinc-50 p-3 text-sm">
@@ -150,7 +220,10 @@ export function AudioButtons({
                   {currentEstimate.emotionThemesUsd > 0 && (
                     <li>
                       Duygu temaları ({currentEstimate.emotionMusicModel}): {usd(currentEstimate.emotionThemesUsd)}
-                      <span className="text-zinc-500"> · {currentEstimate.emotionThemesToGenerate} varyant · theme-conditioned</span>
+                      <span className="text-zinc-500">
+                        {" "}
+                        · {currentEstimate.emotionThemesToGenerate} varyant
+                      </span>
                     </li>
                   )}
                   {currentEstimate.ambienceUsd > 0 && (

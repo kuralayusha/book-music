@@ -131,6 +131,40 @@ export function asSceneInfo(analysis: unknown): SceneInfo | null {
   return a as SceneInfo;
 }
 
+/**
+ * Chore / appliance / alarm / event sounds. They must never loop under reading:
+ * a vacuum at Privet Drive would play through a quiet street conversation too.
+ * Keep original layer indexes when skipping so existing `loc:slug:i` tracks stay aligned.
+ */
+const IRRITATING_AMBIENCE_RE =
+  /\b(?:vacuum(?:ing)?(?:[ -]?cleaner)?|hoover(?:ing)?|carpet[ -]?cleaner|shop[ -]?vac|blender|food[ -]?processor|garbage[ -]?disposal|waste[ -]?disposal|dishwasher|washing[ -]?machine|tumble[ -]?dryer|clothes[ -]?dryer|spin[ -]?cycle|laundry[ -]?machine|(?:hair|blow)[ -]?dryers?|(?:stand|hand|kitchen|food)[ -]?mixer|juicer|pressure[ -]?washer|lawn[ -]?mowers?|leaf[ -]?blowers?|hedge[ -]?trimmers?|strimmer|weed[ -]?whacker|chainsaws?|jackhammers?|circular[ -]?saws?|angle[ -]?grinders?|power[ -]?(?:drill|tool|saw)|impact[ -]?driver|pneumatic[ -]?drill|smoke[ -]?alarm|fire[ -]?alarm|car[ -]?alarm|burglar[ -]?alarm|door[ -]?bells?|buzzers?|(?:tele)?phone[ -]?ring(?:ing)?|ringtones?|alarm[ -]?clocks?|\bsirens?\b|televisions?|\btvs?\b|talk[ -]?radio|radio[ -]?(?:announcer|playing|speech)|dogs?[ -]?bark(?:ing)?|barking[ -]?dogs?|crying[ -]?bab(?:y|ies)|baby[ -]?cry(?:ing)?|screaming|kettle[ -]?whistle|microwave[ -]?beeps?|(?:domestic|household|kitchen)[ -]?appliances?)\b/i;
+
+export function isIrritatingAmbiencePrompt(text: string): boolean {
+  return IRRITATING_AMBIENCE_RE.test(text);
+}
+
+/** Drop hijacking chore/event layers; keep array order for persistence. */
+export function sanitizeAmbienceLayerPrompts(prompts: readonly string[]): string[] {
+  return prompts.filter((p) => p.trim().length >= 8 && !isIrritatingAmbiencePrompt(p));
+}
+
+export const QUIET_PLACE_FALLBACK =
+  "soft quiet room tone, still air, faint distant hush, no machines, no speech";
+
+export function sanitizeMagicalAmbiencePrompt(prompt: string | null | undefined): string | null {
+  if (!prompt?.trim()) return null;
+  if (isIrritatingAmbiencePrompt(prompt)) return null;
+  return prompt.trim();
+}
+
+/** Replace chore/event layers; if none remain, keep a soft room-tone so the place still has a bed. */
+export function sanitizeLocationSounds<T extends { slug: string; layers: string[] }>(entries: readonly T[]): T[] {
+  return entries.map((s) => {
+    const layers = sanitizeAmbienceLayerPrompts(s.layers);
+    return { ...s, layers: layers.length ? layers : [QUIET_PLACE_FALLBACK] };
+  });
+}
+
 /** sound_layers jsonb: string[] of AI SFX prompts, or legacy catalog key arrays (ignored). */
 export function parseSoundLayerPrompts(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
@@ -151,10 +185,10 @@ export function parseSoundLayerPrompts(raw: unknown): string[] {
 }
 
 export function locationLayersFromPrompts(slug: string, prompts: readonly string[]): LocationLayer[] {
-  return prompts.slice(0, MAX_PLACE_LAYERS).map((prompt, i) => ({
-    bed: layerBed(slug, i),
-    prompt: prompt.slice(0, SFX_PROMPT_BODY_MAX),
-  }));
+  return prompts.flatMap((prompt, i) => {
+    if (i >= MAX_PLACE_LAYERS || isIrritatingAmbiencePrompt(prompt)) return [];
+    return [{ bed: layerBed(slug, i), prompt: prompt.slice(0, SFX_PROMPT_BODY_MAX) }];
+  });
 }
 
 /**

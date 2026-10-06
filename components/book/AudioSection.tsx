@@ -1,7 +1,7 @@
 import "server-only";
 import { LiveProgress } from "@/components/LiveProgress";
 import { estimateRemainingMs } from "@/lib/pipeline/eta";
-import { AudioButtons, type AudioScope } from "@/components/AudioButtons";
+import { AudioButtons } from "@/components/AudioButtons";
 import { StatusBadge } from "@/components/StatusBadge";
 import { StepList, type StepRow } from "@/components/book/StepList";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -10,15 +10,9 @@ import { ambienceLabel, isLocationBed, WEATHER_KEYS } from "@/lib/ai/ambience";
 import { layerLabelMap } from "@/lib/audio/store";
 import { EMOTION_THEME_KEYS, EMOTION_LABELS } from "@/lib/ai/emotions";
 import type { MusicIdentity } from "@/lib/ai/schemas";
-import { estimateAudio } from "@/lib/audio/estimate";
 import { signedAudioUrls, type AudioStatus } from "@/lib/audio/store";
+import { canReusePrompts } from "@/lib/audio/scopes";
 import { formatDate, formatEta, formatUsd } from "@/lib/format";
-
-function hasFullEmotionIdentity(identity: MusicIdentity | null) {
-  if (!identity?.emotionThemes?.length) return false;
-  const set = new Set(identity.emotionThemes.map((e) => e.emotion));
-  return EMOTION_THEME_KEYS.every((k) => set.has(k));
-}
 
 type Props = {
   bookId: string;
@@ -52,90 +46,12 @@ export async function AudioSection({ bookId, book, bookReady, textRunning, ident
     signedAudioUrls([audio.theme?.storage_path, ...emotionPaths, ...[...audio.tracks.values()].map((t) => t.storage_path)]),
   ]);
 
-  const bedHint = await estimateAudio(bookId, { only: ["ambience"] });
-  const bedLine = bedHint.usedBeds.length
-    ? `Arka plan: ${bedHint.usedBeds.length} ses (${bedHint.locationBeds} mekân katmanı; ${bedHint.reusedBeds.length} hazır, ${bedHint.newBeds.length} yeni).`
-    : "Bu kitapta arka plan sesi gerektiren sahne yok.";
-
   const running = run?.status === "running";
   const eta = running ? await estimateRemainingMs(admin, book, "audio", (steps ?? []) as StepRow[]) : null;
   const theme = audio.theme;
   const themeUrl = theme?.storage_path ? urls.get(theme.storage_path) : undefined;
-  const hasEmotionIdentity = hasFullEmotionIdentity(identity);
   const locationRecipes = [...audio.locations.values()];
   const labels = layerLabelMap(audio.locations);
-  const missingEmotions = audio.missingEmotions.length;
-
-  const scopes: AudioScope[] = theme
-    ? [
-        ...(audio.missingBeds.length
-          ? [
-              {
-                only: "ambience",
-                label: "Eksik arka plan seslerini üret",
-                detail: bedLine,
-                needsTheme: false,
-                needsEmotionThemes: false,
-                needsAmbience: true,
-              },
-            ]
-          : []),
-        ...(missingEmotions || hasEmotionIdentity
-          ? [
-              {
-                only: "emotion_themes" as string | null,
-                label: missingEmotions ? "Eksik duygu temalarını üret" : "Duygu temalarını yeniden üret",
-                detail: "Aynı leitmotifin mutluluk, üzüntü, heyecan (+/−) ve korku varyantları (45 sn).",
-                needsTheme: false,
-                needsEmotionThemes: true,
-                needsAmbience: false,
-              },
-            ]
-          : [
-              {
-                only: "sound_identity,emotion_themes",
-                label: "Duygu temalarını tasarla ve üret",
-                detail: "Ses orkestrası 5'li duygu setini yazar; ardından ElevenLabs conditioned varyantlar üretilir.",
-                needsTheme: false,
-                needsEmotionThemes: true,
-                needsAmbience: false,
-              },
-            ]),
-        {
-          only: "theme,theme_loop",
-          label: "Ana temayı yeniden üret",
-          detail: "Composition plan + seamless loop glue; duygu varyantlarına dokunulmaz.",
-          needsTheme: true,
-          needsEmotionThemes: false,
-          needsAmbience: false,
-        },
-        {
-          only: "sound_identity,ambience",
-          label: "Mekân katmanlarını yeniden tasarla",
-          detail: `Orkestra her ana mekân için kitaba özel kısa ortam prompt’ları yazar (tema yeniden üretilmez). ${bedLine}`,
-          needsTheme: false,
-          needsEmotionThemes: false,
-          needsAmbience: true,
-        },
-        {
-          only: null,
-          label: "Hepsini baştan üret",
-          detail: `Orkestra, ana tema, loop, duygu temaları ve arka plan. ${bedLine}`,
-          needsTheme: true,
-          needsEmotionThemes: true,
-          needsAmbience: true,
-        },
-      ]
-    : [
-        {
-          only: null,
-          label: "Müzik ve sesleri üret",
-          detail: `Orkestra + ana tema + loop + 5 duygu teması + arka plan. ${bedLine}`,
-          needsTheme: true,
-          needsEmotionThemes: true,
-          needsAmbience: true,
-        },
-      ];
 
   return (
     <section className="card flex flex-col gap-4">
@@ -158,7 +74,15 @@ export async function AudioSection({ bookId, book, bookReady, textRunning, ident
           <p className="text-xs text-zinc-500">Ses maliyeti: {formatUsd(audioCostUsd)}</p>
         </div>
         {bookReady ? (
-          <AudioButtons bookId={bookId} scopes={scopes} hasTheme={!!theme} disabled={running || textRunning} />
+          <AudioButtons
+            bookId={bookId}
+            hasTheme={!!theme}
+            disabled={running || textRunning}
+            identityPlans={{
+              theme: !!identity?.themePlan?.chunks?.length,
+              emotions: canReusePrompts("emotions", identity),
+            }}
+          />
         ) : (
           <span className="text-sm text-zinc-500">Ses üretimi için önce metin işlemi tamamlanmalı.</span>
         )}

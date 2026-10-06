@@ -8,8 +8,6 @@ import { AMBIENCE_LOOP_SECONDS, audioModels } from "@/lib/audio";
 import { audioCost } from "@/lib/audio/prices";
 import { DIRECTOR_ESTIMATE_USD } from "@/lib/audio/estimate";
 
-export type { CreateBookInput, CreateBookResult };
-
 export async function createBookUpload(input: CreateBookInput): Promise<CreateBookResult> {
   const { supabase, user } = await requireUser();
   return createBookUploadForUser(supabase as never, user, input);
@@ -31,8 +29,7 @@ export async function estimateUpload(chars: number, ocrPages?: number): Promise<
   const theme = audioCost(audioModels.music, 45) ?? 0;
   const bed = audioCost(audioModels.sfx, AMBIENCE_LOOP_SECONDS) ?? 0;
   const emotions = 5 * theme;
-  const loop = audioCost(audioModels.music, 25) ?? 0;
-  const base = DIRECTOR_ESTIMATE_USD + theme + loop + emotions;
+  const base = DIRECTOR_ESTIMATE_USD + theme + emotions;
   return {
     ...text,
     ocr,

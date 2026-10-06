@@ -70,7 +70,7 @@ struct LibraryView: View {
     }
 
     private func isMakingAudio(_ book: BookRow) -> Bool {
-        book.status == "ready" && !readyThemes.contains(book.id)
+        book.status == "ready" && (!readyThemes.contains(book.id) || activeAudioRuns.contains(book.id))
     }
 
     private func startPolling() {
@@ -145,7 +145,7 @@ private struct BookLibraryRow: View {
             return "Hazırlanıyor · tahmini ~3 dk"
         }
         if isMakingAudio {
-            return "Müzik oluşturuluyor · tahmini ~3 dk"
+            return "Müzik oluşturuluyor · tahmini ~6 dk"
         }
         if book.status == "failed" {
             return book.error ?? "Hata"

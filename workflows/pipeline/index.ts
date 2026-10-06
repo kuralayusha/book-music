@@ -1,5 +1,6 @@
 import type { RunArgs } from "@/lib/pipeline/runner";
 import type { StepName } from "@/lib/pipeline/types";
+import { groupPipelineSteps } from "@/lib/pipeline/types";
 import { beginRunStep, failRunStep, finishRunStep, runSliceStep, startQueuedStep } from "./steps";
 
 /**
@@ -15,12 +16,16 @@ export async function pipelineWorkflow(args: RunArgs) {
   let failed: string | null = null;
   try {
     const steps = await beginRunStep(args);
-    for (const step of steps) {
-      current = step;
-      for (let slice = 0; ; slice++) {
-        const { done } = await runSliceStep(args, step, slice);
-        if (done) break;
-      }
+    for (const group of groupPipelineSteps(args.kind, steps)) {
+      await Promise.all(
+        group.map(async (step) => {
+          current = step;
+          for (let slice = 0; ; slice++) {
+            const { done } = await runSliceStep(args, step, slice);
+            if (done) break;
+          }
+        }),
+      );
     }
     current = null;
     await finishRunStep(args, startedAt);

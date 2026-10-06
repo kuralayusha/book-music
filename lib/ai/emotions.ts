@@ -120,23 +120,114 @@ export function emotionThemeCatalogPrompt() {
  * its emotion even if the director prompt is soft.
  */
 export const EMOTION_MUSIC_DIRECTIVES: Record<EmotionThemeKey, string> = {
-  joy: "Warm, open, gently happy colour; soft lift in harmony; calm reading underscore for relief or warmth — never energetic thrill, never grief.",
-  sadness: "Lower energy, tender or grieving minor colour, sparse soft texture — never triumphant, never high-pulse excitement.",
+  joy: "From bar 1 this is a different arrangement than the calm theme: warmer major, slightly lifted lead, open relieved colour. Same world/leitmotif idea, not a recolour of the lullaby. Never grief, never thrill-chase.",
+  sadness: "From bar 1 this is a different arrangement: slower, sparser, exposed minor line. Same world/leitmotif idea transformed, not the calm theme with a late sad bar. Never triumphant, never high-pulse.",
   excitement_bright:
-    "Slightly higher pulse than the base theme with POSITIVE valence: eager anticipation, playful thrill or soft triumph approaching. Brighter harmony. Never menacing, never horror, never dread.",
+    "From bar 1 a higher pulse and brighter lead than the calm theme (eager, playful, approaching triumph). Same world/leitmotif idea rewritten, not a 20-second tint. Never menace, never horror.",
   excitement_dark:
-    "Slightly higher pulse than the base theme with NEGATIVE valence: tense suspense, uneasy urgency, dread approaching. Unresolved harmony. Never celebratory, never cheerful, never major fanfare.",
-  fear: "Thin shadowed texture, anxious quiet dynamics, threat and unease. Colder and less forward-driving than dark excitement — never bright thrill, never warm joy.",
+    "From bar 1 urgent unresolved minor and compressed rhythm — a chase colour, not the calm theme. Same world/leitmotif idea rewritten. Never cheer, never lullaby texture.",
+  fear: "From bar 1 cold thin texture and anxious hush — shadowed, fragmented. Same world/leitmotif idea rewritten, not a warm theme with a late scare. Never bright thrill, never warm joy.",
 };
 
 /** Extra negative-prompt fragments per emotion, merged into the track request. */
 export const EMOTION_MUSIC_EXCLUDES: Record<EmotionThemeKey, string> = {
-  joy: "grief, dread, horror, menace, tense suspense, dark urgency",
-  sadness: "triumphant fanfare, cheerful bounce, high-pulse thrill, playful energy",
-  excitement_bright: "menacing, horror, dread, dark suspense, cold threat, gloomy minor dread",
-  excitement_dark: "triumphant, cheerful, playful, bright major celebration, happy fanfare",
-  fear: "cheerful, triumphant, warm joy, playful bounce, bright celebration",
+  joy: "identical to main theme, late mood shift, grief, dread, horror, menace, tense suspense, dark urgency",
+  sadness: "identical to main theme, late mood shift, triumphant fanfare, cheerful bounce, high-pulse thrill, playful energy",
+  excitement_bright: "identical to main theme, late mood shift, menacing, horror, dread, dark suspense, cold threat, gloomy minor dread",
+  excitement_dark: "identical to main theme, late mood shift, lullaby, triumphant, cheerful, playful, bright major celebration, happy fanfare",
+  fear: "identical to main theme, late mood shift, warm lullaby, cheerful, triumphant, warm joy, playful bounce, bright celebration",
 };
+
+/** Forced onto every emotion-plan chunk so ElevenLabs cannot clone the calm theme. */
+export const EMOTION_PLAN_STYLES: Record<EmotionThemeKey, string[]> = {
+  joy: [
+    "emotion locked from first bar",
+    "distinct from calm theme",
+    "warm major colour",
+    "lifted happy lead",
+    "open relieved harmony",
+    "gentle brighter pulse",
+  ],
+  sadness: [
+    "emotion locked from first bar",
+    "distinct from calm theme",
+    "exposed minor solo",
+    "slower sparse texture",
+    "grieving colour",
+    "thin intimate line",
+  ],
+  excitement_bright: [
+    "emotion locked from first bar",
+    "distinct from calm theme",
+    "faster eager pulse",
+    "playful ostinato",
+    "bright lifted lead",
+    "positive momentum",
+  ],
+  excitement_dark: [
+    "emotion locked from first bar",
+    "distinct from calm theme",
+    "urgent unresolved minor",
+    "compressed chase rhythm",
+    "dark tension ostinato",
+    "not a lullaby",
+  ],
+  fear: [
+    "emotion locked from first bar",
+    "distinct from calm theme",
+    "cold thin drone",
+    "fragmented anxious motif",
+    "high quiet dread",
+    "shadowed hush",
+  ],
+};
+
+export const EMOTION_PLAN_NEGATIVES: Record<EmotionThemeKey, string[]> = {
+  joy: ["identical to main theme", "delayed emotional colour", "grief", "dread", "minor lament"],
+  sadness: ["identical to main theme", "delayed emotional colour", "bright fanfare", "playful bounce"],
+  excitement_bright: ["identical to main theme", "delayed emotional colour", "menace", "horror drone"],
+  excitement_dark: ["identical to main theme", "delayed emotional colour", "lullaby", "cheerful major"],
+  fear: ["identical to main theme", "delayed emotional colour", "warm lullaby", "bright celebration"],
+};
+
+const CALM_THEME_STYLE =
+  /warm boarding|gentle harp|celesta sparkle|whimsical boarding|pastoral harmony|storybook warmth|calm reading|soft string pad|boarding-school warmth/i;
+
+function uniqueStyles(styles: string[]) {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of styles) {
+    const s = raw.trim();
+    if (!s) continue;
+    const key = s.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(s);
+  }
+  return out;
+}
+
+/** Rewrite a stored emotion plan so colour is immediate and not a clone of the calm theme. */
+export function tintEmotionPlan<
+  T extends { positiveStyles: string[]; negativeStyles?: string[]; contextAdherence?: "low" | "medium" | "high" },
+>(plan: { chunks: T[] }, emotion: EmotionThemeKey): { chunks: T[] } {
+  const stripCalm =
+    emotion === "sadness" || emotion === "fear" || emotion === "excitement_dark";
+  return {
+    chunks: plan.chunks.map((chunk, i) => ({
+      ...chunk,
+      contextAdherence: i === 0 ? "high" : "medium",
+      positiveStyles: uniqueStyles([
+        ...EMOTION_PLAN_STYLES[emotion],
+        ...chunk.positiveStyles.filter((s) => (stripCalm ? !CALM_THEME_STYLE.test(s) : true)),
+      ]).slice(0, 50),
+      negativeStyles: uniqueStyles([
+        ...EMOTION_PLAN_NEGATIVES[emotion],
+        ...(chunk.negativeStyles ?? []),
+      ]).slice(0, 50),
+    })),
+  };
+}
 
 /** Build the final music prompt sent to the provider for one emotion variant. */
 export function emotionGenerationPrompt(basePrompt: string, emotion: EmotionThemeKey) {

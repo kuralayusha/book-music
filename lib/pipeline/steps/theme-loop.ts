@@ -8,8 +8,9 @@ import { logEvent } from "../context";
 import type { StepFn } from "../types";
 
 /**
- * Soft-fail glue pass: builds a seamless loop from the selected theme's ElevenLabs song_id.
- * On failure the original selected theme stays selected.
+ * Unused by the default audio pipeline. The glue pass replaced the full 45s
+ * theme with a mid-slice sandwich; compose plans now ask the theme to loop itself.
+ * Keep this step if we later opt in to a post-process loop.
  */
 export const themeLoopStep: StepFn = async (ctx, { progress }) => {
   const admin = createAdminClient();

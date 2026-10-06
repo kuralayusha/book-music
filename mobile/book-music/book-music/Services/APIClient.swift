@@ -60,7 +60,7 @@ final class APIClient {
     }
 
     func startProcess(bookId: UUID, accessToken: String) async throws {
-        var request = URLRequest(url: AppConfig.apiBaseURL.appending(path: "api/books/\(bookId.uuidString)/process"))
+        var request = URLRequest(url: AppConfig.apiBaseURL.appending(path: "api/books/\(bookId.uuidString.lowercased())/process"))
         request.httpMethod = "POST"
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         let (data, response) = try await session.data(for: request)
@@ -76,16 +76,15 @@ final class APIClient {
         }
     }
 
-    func startAudio(bookId: UUID, accessToken: String) async throws {
-        var request = URLRequest(url: AppConfig.apiBaseURL.appending(path: "api/books/\(bookId.uuidString)/audio"))
+    func startAudio(bookId: UUID, accessToken: String, only: String? = nil, force: Bool = true) async throws {
+        var request = URLRequest(url: AppConfig.apiBaseURL.appending(path: "api/books/\(bookId.uuidString.lowercased())/audio"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        let body: [String: String] = [
-            "music": "elevenlabs",
-            "emotionMusic": "elevenlabs",
-            "sfx": "fal",
-        ]
+        var body: [String: Any] = ["force": force]
+        if let only {
+            body["only"] = only
+        }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw APIClientError.invalidResponse }
@@ -98,7 +97,7 @@ final class APIClient {
     }
 
     func fetchPlayback(bookId: UUID, accessToken: String) async throws -> PlaybackResponse {
-        var request = URLRequest(url: AppConfig.apiBaseURL.appending(path: "api/books/\(bookId.uuidString)/playback"))
+        var request = URLRequest(url: AppConfig.apiBaseURL.appending(path: "api/books/\(bookId.uuidString.lowercased())/playback"))
         request.httpMethod = "GET"
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         let (data, response) = try await session.data(for: request)
