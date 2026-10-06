@@ -15,13 +15,13 @@ struct UploadBookView: View {
 
     var body: some View {
         Form {
-            Section("Kitap") {
-                TextField("Kitap adı", text: $title)
+            Section("Book") {
+                TextField("Book title", text: $title)
                 Button {
                     showImporter = true
                 } label: {
                     HStack {
-                        Text(fileName ?? "Dosya seç…")
+                        Text(fileName ?? "Choose file…")
                         Spacer()
                         Image(systemName: "folder")
                     }
@@ -49,7 +49,7 @@ struct UploadBookView: View {
                 .disabled(isBusy || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || fileURL == nil)
             }
         }
-        .navigationTitle("Yeni kitap")
+        .navigationTitle("New book")
         .navigationBarTitleDisplayMode(.inline)
         .fileImporter(isPresented: $showImporter, allowedContentTypes: allowedContentTypes, allowsMultipleSelection: false) { result in
             switch result {
@@ -61,11 +61,11 @@ struct UploadBookView: View {
                 errorMessage = error.localizedDescription
             }
         }
-        .confirmationDialog("Bu dosya zaten yüklenmiş. Yine de yeni kopya oluşturulsun mu?", isPresented: $showDuplicateConfirm) {
-            Button("Yeni kopya oluştur") {
+        .confirmationDialog("This file was already uploaded. Create a new copy anyway?", isPresented: $showDuplicateConfirm) {
+            Button("Create new copy") {
                 Task { await create(force: true) }
             }
-            Button("Vazgeç", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}
         }
     }
 

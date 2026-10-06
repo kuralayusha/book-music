@@ -2,6 +2,8 @@ import SwiftUI
 
 struct LibraryView: View {
     @Environment(AppSession.self) private var session
+    @Namespace private var coverZoom
+    @State private var path = NavigationPath()
     @State private var books: [BookRow] = []
     @State private var readyThemes: Set<UUID> = []
     @State private var activeAudioRuns: Set<UUID> = []
@@ -10,32 +12,45 @@ struct LibraryView: View {
     @State private var pollTask: Task<Void, Never>?
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Group {
                 if isLoading && books.isEmpty {
-                    ProgressView("Yükleniyor…")
+                    ProgressView("Loading…")
                 } else if books.isEmpty {
                     ContentUnavailableView(
-                        "Kütüphane boş",
+                        "Library is empty",
                         systemImage: "books.vertical",
-                        description: Text("Sağ üstten yeni kitap ekleyin.")
+                        description: Text("Add a new book from the top right.")
                     )
                 } else {
                     List(books) { book in
-                        BookLibraryRow(
-                            book: book,
-                            canRead: canRead(book),
-                            isMakingAudio: isMakingAudio(book)
-                        )
+                        Button {
+                            guard canRead(book) else { return }
+                            path.append(book.id)
+                        } label: {
+                            BookLibraryRow(
+                                book: book,
+                                canRead: canRead(book),
+                                isMakingAudio: isMakingAudio(book),
+                                namespace: coverZoom
+                            )
+                        }
+                        .buttonStyle(.plain)
                     }
                     .listStyle(.plain)
                     .refreshable { await refresh() }
                 }
             }
-            .navigationTitle("Kütüphane")
+            .navigationTitle("Library")
+            .navigationDestination(for: UUID.self) { id in
+                if let book = books.first(where: { $0.id == id }) {
+                    ReaderView(bookId: book.id, bookTitle: book.title)
+                        .navigationTransition(.zoom(sourceID: book.id, in: coverZoom))
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Çıkış") {
+                    Button("Sign out") {
                         Task { await session.signOut() }
                     }
                 }
@@ -109,49 +124,70 @@ private struct BookLibraryRow: View {
     let book: BookRow
     let canRead: Bool
     let isMakingAudio: Bool
+    var namespace: Namespace.ID
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(book.title)
-                        .font(.headline)
-                    Text(statusText)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                if book.isProcessing || isMakingAudio {
-                    ProgressView()
-                }
+        HStack(spacing: 14) {
+            cover
+            VStack(alignment: .leading, spacing: 4) {
+                Text(book.title)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                Text(statusText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
-
-            if canRead {
-                NavigationLink {
-                    ReaderView(bookId: book.id, bookTitle: book.title)
-                } label: {
-                    Text("Read")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-            }
+            Spacer(minLength: 8)
+            trailing
         }
         .padding(.vertical, 6)
+        .contentShape(Rectangle())
+        .accessibilityAddTraits(canRead ? .isButton : [])
+    }
+
+    private var cover: some View {
+        RoundedRectangle(cornerRadius: 5, style: .continuous)
+            .fill(Color(uiColor: .tertiarySystemFill))
+            .overlay {
+                Image(systemName: "book.closed.fill")
+                    .font(.title2)
+                    .foregroundStyle(.secondary)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .strokeBorder(.black.opacity(0.08), lineWidth: 0.5)
+            }
+            .frame(width: 48, height: 68)
+            .matchedTransitionSource(id: book.id, in: namespace)
+    }
+
+    @ViewBuilder
+    private var trailing: some View {
+        if book.isProcessing || isMakingAudio {
+            ProgressView()
+        } else if canRead {
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 28, height: 28)
+                .background(.tint, in: Circle())
+                .accessibilityLabel("Read")
+        }
     }
 
     private var statusText: String {
         if book.isProcessing {
-            return "Hazırlanıyor · tahmini ~3 dk"
+            return "Preparing · about ~3 min"
         }
         if isMakingAudio {
-            return "Müzik oluşturuluyor · tahmini ~6 dk"
+            return "Creating music · about ~6 min"
         }
         if book.status == "failed" {
-            return book.error ?? "Hata"
+            return book.error ?? "Error"
         }
         if canRead {
-            return "Okumaya hazır"
+            return "Ready to read"
         }
         return book.statusLabel
     }

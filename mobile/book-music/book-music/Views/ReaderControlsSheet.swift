@@ -28,7 +28,7 @@ struct ReaderControlsSheet: View {
 
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Tema müziği")
+                    Text("Theme music")
                         .font(.subheadline.weight(.medium))
                     Slider(value: $musicVolume, in: 0...1)
                         .onChange(of: musicVolume) { _, value in
@@ -36,7 +36,7 @@ struct ReaderControlsSheet: View {
                         }
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Arka plan")
+                    Text("Background")
                         .font(.subheadline.weight(.medium))
                     Slider(value: $backgroundVolume, in: 0...1)
                         .onChange(of: backgroundVolume) { _, value in

@@ -24,11 +24,11 @@ struct BookRow: Identifiable, Codable, Equatable {
 
     var statusLabel: String {
         switch status {
-        case "uploaded": return "Yüklendi"
-        case "queued": return "Sırada"
-        case "processing": return "Hazırlanıyor"
-        case "ready": return "Hazır"
-        case "failed": return "Hata"
+        case "uploaded": return "Uploaded"
+        case "queued": return "Queued"
+        case "processing": return "Preparing"
+        case "ready": return "Ready"
+        case "failed": return "Error"
         default: return status
         }
     }

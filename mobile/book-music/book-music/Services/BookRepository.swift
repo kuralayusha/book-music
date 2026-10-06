@@ -7,7 +7,7 @@ enum BookRepositoryError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .missingToken: return "Oturum token’ı yok."
+        case .missingToken: return "Missing session token."
         }
     }
 }

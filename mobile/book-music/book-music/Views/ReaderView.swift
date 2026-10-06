@@ -20,15 +20,16 @@ struct ReaderView: View {
     @State private var pageWidth: CGFloat = 0
     @State private var turnSeq = 0
     @State private var showChrome = true
+    @State private var pressBegan: Date?
 
     var body: some View {
         Group {
             if isLoading {
-                ProgressView("Kitap yükleniyor…")
+                ProgressView("Loading book…")
             } else if let errorMessage {
-                ContentUnavailableView("Okunamadı", systemImage: "exclamationmark.triangle", description: Text(errorMessage))
+                ContentUnavailableView("Couldn’t load", systemImage: "exclamationmark.triangle", description: Text(errorMessage))
             } else if flatPages.isEmpty {
-                ContentUnavailableView("Metin yok", systemImage: "doc")
+                ContentUnavailableView("No text", systemImage: "doc")
             } else {
                 readerBody
             }
@@ -44,7 +45,7 @@ struct ReaderView: View {
                 } label: {
                     Image(systemName: "gearshape")
                 }
-                .accessibilityLabel("Ayarlar")
+                .accessibilityLabel("Settings")
             }
         }
         .toolbar(showChrome ? .visible : .hidden, for: .navigationBar)
@@ -77,7 +78,6 @@ struct ReaderView: View {
         if chapters.isEmpty {
             Text(bookTitle)
                 .font(.headline)
-                .lineLimit(1)
         } else {
             Menu {
                 ForEach(chapters) { chapter in
@@ -87,10 +87,8 @@ struct ReaderView: View {
                 }
             } label: {
                 HStack(spacing: 4) {
-                    Text(currentChapterTitle)
+                    Text(truncatedChapterTitle(currentChapterTitle))
                         .font(.headline)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
                     Image(systemName: "chevron.down")
                         .font(.caption.weight(.semibold))
                 }
@@ -102,6 +100,11 @@ struct ReaderView: View {
     private var currentChapterTitle: String {
         guard let page = currentPage else { return bookTitle }
         return chapters.first(where: { $0.index == page.chapterIndex })?.title ?? bookTitle
+    }
+
+    private func truncatedChapterTitle(_ title: String) -> String {
+        guard title.count > 20 else { return title }
+        return String(title.prefix(20)) + "..."
     }
 
     private var currentPage: ReaderPage? {
@@ -120,10 +123,8 @@ struct ReaderView: View {
             pagePager
             if showChrome {
                 pageFooter
-                    .transition(.opacity)
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: showChrome)
     }
 
     private var pagePager: some View {
@@ -150,13 +151,6 @@ struct ReaderView: View {
             }
             .contentShape(Rectangle())
             .simultaneousGesture(pageDrag(width: pageWidth > 1 ? pageWidth : 390))
-            .simultaneousGesture(
-                TapGesture().onEnded {
-                    withAnimation(.easeInOut(duration: 0.25)) {
-                        showChrome.toggle()
-                    }
-                }
-            )
     }
 
     private var pageFooter: some View {
@@ -203,12 +197,13 @@ struct ReaderView: View {
     }
 
     private func pageDrag(width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 16)
+        DragGesture(minimumDistance: 0)
             .onChanged { value in
+                if pressBegan == nil { pressBegan = Date() }
                 let dx = value.translation.width
                 let dy = value.translation.height
                 if !isPaging {
-                    if abs(dx) > abs(dy) + 6 { isPaging = true }
+                    if abs(dx) > abs(dy) + 6, abs(dx) > 16 { isPaging = true }
                     else { return }
                 }
                 if (dx > 0 && pageIndex == 0) || (dx < 0 && pageIndex >= flatPages.count - 1) {
@@ -218,18 +213,33 @@ struct ReaderView: View {
                 }
             }
             .onEnded { value in
-                guard isPaging else { return }
                 let dx = value.translation.width
-                let predicted = value.predictedEndTranslation.width
-                let next = pageIndex < flatPages.count - 1 && (dx < -width * 0.2 || predicted < -width * 0.45)
-                let prev = pageIndex > 0 && (dx > width * 0.2 || predicted > width * 0.45)
-                if next {
-                    completeTurn(to: pageIndex + 1, landingOffset: -width)
-                } else if prev {
-                    completeTurn(to: pageIndex - 1, landingOffset: width)
-                } else {
-                    isPaging = false
-                    withAnimation(.easeOut(duration: 0.22)) { dragOffset = 0 }
+                let dy = value.translation.height
+                let dist = hypot(dx, dy)
+                let duration = Date().timeIntervalSince(pressBegan ?? Date())
+                pressBegan = nil
+
+                if isPaging {
+                    let predicted = value.predictedEndTranslation.width
+                    let next = pageIndex < flatPages.count - 1 && (dx < -width * 0.2 || predicted < -width * 0.45)
+                    let prev = pageIndex > 0 && (dx > width * 0.2 || predicted > width * 0.45)
+                    if next {
+                        completeTurn(to: pageIndex + 1, landingOffset: -width)
+                    } else if prev {
+                        completeTurn(to: pageIndex - 1, landingOffset: width)
+                    } else {
+                        isPaging = false
+                        withAnimation(.easeOut(duration: 0.22)) { dragOffset = 0 }
+                    }
+                    return
+                }
+
+                if dist < 12, duration < 0.4 {
+                    var snap = Transaction()
+                    snap.disablesAnimations = true
+                    withTransaction(snap) {
+                        showChrome.toggle()
+                    }
                 }
             }
     }
@@ -334,7 +344,7 @@ struct ReaderView: View {
     }
 }
 
-/// Sadece geri kaydırmayı kapatır; navigation bar görünümüne dokunmaz.
+/// Disables the back-swipe gesture only; does not change navigation bar appearance.
 private struct PopGestureDisabler: UIViewRepresentable {
     func makeUIView(context: Context) -> Sentinel {
         Sentinel()

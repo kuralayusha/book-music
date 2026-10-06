@@ -8,10 +8,10 @@ enum APIClientError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .unauthorized: return "Oturum gerekli."
+        case .unauthorized: return "Sign in required."
         case .server(let message): return message
-        case .duplicate(let book): return "Bu dosya zaten yüklenmiş: \(book.title)"
-        case .invalidResponse: return "Sunucu yanıtı okunamadı."
+        case .duplicate(let book): return "This file was already uploaded: \(book.title)"
+        case .invalidResponse: return "Couldn’t read the server response."
         }
     }
 }
@@ -50,11 +50,11 @@ final class APIClient {
         if http.statusCode == 409 {
             let err = try? JSONDecoder().decode(APIErrorBody.self, from: data)
             if let dup = err?.duplicateOf { throw APIClientError.duplicate(dup) }
-            throw APIClientError.server(err?.error ?? "Çakışma")
+            throw APIClientError.server(err?.error ?? "Conflict")
         }
         guard (200..<300).contains(http.statusCode) else {
             let err = try? JSONDecoder().decode(APIErrorBody.self, from: data)
-            throw APIClientError.server(err?.error ?? "Kitap oluşturulamadı (\(http.statusCode))")
+            throw APIClientError.server(err?.error ?? "Couldn’t create book (\(http.statusCode))")
         }
         return try JSONDecoder.api.decode(CreateBookResponse.self, from: data)
     }
@@ -72,7 +72,7 @@ final class APIClient {
         }
         guard (200..<300).contains(http.statusCode) else {
             let err = try? JSONDecoder().decode(APIErrorBody.self, from: data)
-            throw APIClientError.server(err?.error ?? "İşleme başlatılamadı")
+            throw APIClientError.server(err?.error ?? "Couldn’t start processing")
         }
     }
 
@@ -92,7 +92,7 @@ final class APIClient {
         if http.statusCode == 409 { return }
         guard (200..<300).contains(http.statusCode) else {
             let err = try? JSONDecoder().decode(APIErrorBody.self, from: data)
-            throw APIClientError.server(err?.error ?? "Müzik üretimi başlatılamadı")
+            throw APIClientError.server(err?.error ?? "Couldn’t start music generation")
         }
     }
 
@@ -105,7 +105,7 @@ final class APIClient {
         if http.statusCode == 401 { throw APIClientError.unauthorized }
         guard (200..<300).contains(http.statusCode) else {
             let err = try? JSONDecoder().decode(APIErrorBody.self, from: data)
-            throw APIClientError.server(err?.error ?? "Oynatma verisi alınamadı")
+            throw APIClientError.server(err?.error ?? "Couldn’t load playback data")
         }
         return try JSONDecoder.api.decode(PlaybackResponse.self, from: data)
     }

@@ -11,12 +11,12 @@ struct LoginView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("E-posta", text: $email)
+                    TextField("Email", text: $email)
                         .textContentType(.username)
                         .keyboardType(.emailAddress)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    SecureField("Şifre", text: $password)
+                    SecureField("Password", text: $password)
                         .textContentType(.password)
                 }
 
@@ -36,7 +36,7 @@ struct LoginView: View {
                             ProgressView()
                                 .frame(maxWidth: .infinity)
                         } else {
-                            Text("Giriş yap")
+                            Text("Sign in")
                                 .frame(maxWidth: .infinity)
                         }
                     }
