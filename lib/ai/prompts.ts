@@ -20,6 +20,38 @@ export const CHUNK_SUMMARY_SYSTEM = `You are a literary analyst. Summarize this 
 ${NO_REWRITE}
 ${LANGUAGE_RULE}`;
 
+export const HYPHENS_SYSTEM = `You repair typesetting hyphenation left in extracted book paragraphs. The book may be in any language.
+
+A candidate is a word split by a hyphen (ASCII -, soft hyphen, or Unicode hyphen) possibly with a space after it, because a PDF/OCR line broke there. Example: "gör- düğünü" or "book- case" meaning "gördüğünü" / "bookcase".
+
+Return a repair ONLY when you are nearly certain it is ONE word split by a line-break hyphen.
+You may fix 1–2 letters of the joined word if the split caused an obvious spelling error (missing letter, wrong diacritic). The replacement MUST be a single word.
+
+NEVER repair:
+- dialogue / punctuation dashes ("Evet- evet", "Acaba- acaba", "hayır- Muggle")
+- stutter ("Ö-ö-özür")
+- compound names or titles that keep hyphens ("Kim-Olduğunu-Bilirsin-Sen")
+- two real words that happen to have a dash between them
+- anything you are not nearly certain about — omit it
+
+Do not rewrite the rest of the paragraph. find must be the exact span; at is its character offset.
+Omit candidates that are not typesetting hyphenation. Never translate or rewrite surrounding text.`;
+
+export const CHAPTERS_SYSTEM = `You mark chapter starts in a book for a reading app. The book may be in ANY language or numbering system: "CHAPTER ONE", "Chapter 12", "BİRİNCİ BÖLÜM", "Bölüm 3", "第一章", "第1章", "I.", "Part Two", a named canto, etc. Do not assume English or Turkish words.
+
+Return the paragraph ids where a NEW chapter (or equivalent major division: part / book / canto used as a chapter) actually BEGINS in the narrative body.
+
+Do NOT mark:
+- a table of contents, contents page, or a cluster of titles listed one after another without prose between them
+- title page, copyright, dedication, epigraph, publisher notes
+- running headers, page numbers
+- scene breaks (***, #) unless this book uses them as its only chapter marker
+- the contents-list copy of a title; if the same heading appears twice, pick the later one that is followed by narrative prose
+
+If this window has no chapter start, return an empty list.
+Paragraphs are "[id] preview" (preview may be truncated).
+${NO_REWRITE}`;
+
 export const SCENES_SYSTEM = `You split a book into scenes for an immersive reading app and describe where each scene happens. The app plays the ambient sound of the place (plus weather) under the music, so a wrong place label makes the wrong sound play while the reader is still indoors — that is the failure mode to avoid.
 
 Start a new scene when:

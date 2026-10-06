@@ -101,7 +101,7 @@ function buildVocabulary(lines: Line[]): Vocabulary {
 
 /** Whether "left-" + "right…" at a line end is a real compound word, not typesetting. */
 function keepsHyphen(a: string, b: string, vocab: Vocabulary) {
-  const left = a.match(/[\p{L}-]+-$/u)?.[0].slice(0, -1).toLocaleLowerCase() ?? "";
+  const left = a.match(/[\p{L}\p{M}-]+[\-\u00AD\u2010\u2011]$/u)?.[0].replace(/[\-\u00AD\u2010\u2011]$/u, "").toLocaleLowerCase() ?? "";
   const rightWord = b.match(/^[\p{L}]+(?:-[\p{L}]+)*/u)?.[0].toLocaleLowerCase() ?? "";
   if (rightWord.includes("-") || left.includes("-")) return true;
   const right = rightWord.split("-")[0];
@@ -111,7 +111,7 @@ function keepsHyphen(a: string, b: string, vocab: Vocabulary) {
 
 function joinLines(a: string, b: string, vocab: Vocabulary) {
   if (/\p{L}\u00AD$/u.test(a)) return a.slice(0, -1) + b;
-  if (/\p{L}-$/u.test(a) && /^\p{L}/u.test(b)) {
+  if (/[\p{L}\p{M}][\-\u00AD\u2010\u2011]$/u.test(a) && /^\p{L}/u.test(b)) {
     if (/^\p{Lu}/u.test(b) || keepsHyphen(a, b, vocab)) return a + b;
     return a.slice(0, -1) + b;
   }

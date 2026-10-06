@@ -192,18 +192,14 @@ enum ReaderPager {
         guard !paragraphs.isEmpty else { return [] }
         let grouped = Dictionary(grouping: paragraphs) { $0.chapterIdx ?? 0 }
         let keys = grouped.keys.sorted()
-        return keys.compactMap { chapterIdx -> Chapter? in
+        return keys.enumerated().compactMap { offset, chapterIdx -> Chapter? in
             let paras = (grouped[chapterIdx] ?? []).sorted { $0.idx < $1.idx }
             guard !paras.isEmpty else { return nil }
-            let title: String
-            if let heading = paras.first(where: { $0.isHeading })?.text {
-                title = heading
-            } else if let first = paras.first?.text {
-                title = String(first.prefix(48))
-            } else {
-                title = "Bölüm \(chapterIdx + 1)"
-            }
             let pages = paginate(paras, chapterIndex: chapterIdx)
+            let heading = paras.last(where: { $0.isHeading })
+            let next = heading.flatMap { h in paras.first(where: { $0.idx == h.idx + 1 }) }
+            let fallback = "Chapter \(offset + 1)"
+            let title = chapterDisplayTitle(heading: heading?.text, next: next?.text, fallback: fallback)
             return Chapter(index: chapterIdx, title: title, pages: pages)
         }
     }
@@ -243,6 +239,94 @@ enum ReaderPager {
         }
         flush()
         return pages
+    }
+
+    /// Menu label: the chapter's own name, without "Chapter 1:" / "BİRİNCİ BÖLÜM:".
+    static func chapterDisplayTitle(heading: String?, next: String?, fallback: String) -> String {
+        if let named = nameFromHeading(heading ?? ""), !named.isEmpty { return named }
+        let h = collapse(heading ?? "")
+        if !h.isEmpty, looksLikeLabelOnly(h), let next, isChapterTitleLike(next) {
+            return collapse(next)
+        }
+        return h.isEmpty ? fallback : h
+    }
+
+    private static func collapse(_ s: String) -> String {
+        s.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    private static func isRoman(_ token: String) -> Bool {
+        let t = token.lowercased()
+        return !t.isEmpty && t.allSatisfy { "ivxlcdm".contains($0) }
+    }
+
+    private static func isChapterTitleLike(_ s: String) -> Bool {
+        let t = collapse(s)
+        if t.count < 2 || t.count > 72 { return false }
+        if let scalar = t.unicodeScalars.first, CharacterSet(charactersIn: "“\"«„").contains(scalar) { return false }
+        if t.dropLast().contains(where: { ".!?".contains($0) }) { return false }
+        let words = t.split(separator: " ").map(String.init)
+        if words.count > 10 { return false }
+        let lowerLong = words.filter { word in
+            guard let first = word.first, first.isLowercase else { return false }
+            return Array(word).count > 3
+        }
+        return lowerLong.count < 3
+    }
+
+    private static func looksLikeLabelOnly(_ heading: String) -> Bool {
+        let t = collapse(heading)
+        if t.isEmpty || t.count > 48 { return false }
+        let words = t.split(separator: " ").map(String.init)
+        if words.count > 4 { return false }
+        if t.contains(where: \.isNumber) { return true }
+        if firstMatch(t, #"第[^章]{0,12}章"#) != nil { return true }
+        if words.contains(where: isRoman) { return true }
+        return words.count >= 2 && words.allSatisfy { $0 == $0.uppercased() && $0.contains(where: \.isLetter) }
+    }
+
+    private static func nameFromHeading(_ text: String) -> String? {
+        let lines = text.split(whereSeparator: \.isNewline).map { collapse(String($0)) }.filter { !$0.isEmpty }
+        if lines.count >= 2 {
+            let rest = collapse(lines.dropFirst().joined(separator: " "))
+            if rest.count >= 2 { return rest }
+        }
+        let one = collapse(lines.joined(separator: " "))
+        if one.isEmpty { return nil }
+
+        let parts = one.components(separatedBy: CharacterSet(charactersIn: ":：—–"))
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        if parts.count >= 2, let last = parts.last, last.count >= 2 { return last }
+
+        if let rest = capture(one, #"^第[^章]{0,12}章\s+(.+)$"#), rest.count >= 2 { return rest }
+
+        if let prefix = capture(one, #"^(.{1,40})\.\s+.{3,}$"#, group: 1),
+           let rest = capture(one, #"^.{1,40}\.\s+(.{3,})$"#)
+        {
+            let pWords = prefix.split(separator: " ").map(String.init)
+            let label = pWords.count <= 4 && (
+                prefix.contains(where: \.isNumber)
+                    || pWords.contains(where: isRoman)
+                    || pWords.allSatisfy { $0 == $0.uppercased() }
+            )
+            if label { return rest }
+        }
+        return nil
+    }
+
+    private static func firstMatch(_ text: String, _ pattern: String) -> NSTextCheckingResult? {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let range = NSRange(text.startIndex..., in: text)
+        return regex.firstMatch(in: text, range: range)
+    }
+
+    private static func capture(_ text: String, _ pattern: String, group: Int = 1) -> String? {
+        guard let match = firstMatch(text, pattern),
+              match.numberOfRanges > group,
+              let range = Range(match.range(at: group), in: text)
+        else { return nil }
+        return String(text[range])
     }
 
     static func sceneIndex(for paragraphIdx: Int, scenes: [PlaybackScene]) -> Int {

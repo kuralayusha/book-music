@@ -7,6 +7,8 @@ const DEFAULT_MS: Record<StepName, number> = {
   parse: 30,
   paragraphs: 150,
   integrity: 30,
+  hyphens: 200,
+  chapters: 250,
   profile: 400,
   scenes: 1200,
   locations: 20,

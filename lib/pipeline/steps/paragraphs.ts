@@ -36,7 +36,6 @@ export const paragraphsStep: StepFn = async (ctx, { progress }) => {
   await logEvent(ctx, "paragraphs", "info", "Paragraflar kaydedildi", {
     paragraphs: paragraphs.length,
     headings,
-    chapters: (paragraphs.at(-1)?.chapterIdx ?? 0) + 1,
     longestParagraphChars: longest,
     splitThreshold: MAX_PARAGRAPH_CHARS,
   });

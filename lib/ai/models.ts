@@ -20,6 +20,8 @@ export function thinkingOptions(level: ThinkingLevel) {
 
 export const thinking = {
   profile: "low",
+  chapters: "low",
+  hyphens: "low",
   scenes: "low",
   soundIdentity: "default",
   ocr: "low",

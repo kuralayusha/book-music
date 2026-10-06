@@ -80,6 +80,24 @@ export const SceneWindow = z.object({
 });
 export type SceneWindow = z.infer<typeof SceneWindow>;
 
+export const ChapterWindow = z.object({
+  starts: z
+    .array(z.number().int())
+    .describe("Paragraph ids where a chapter (or equivalent major division) actually begins in the body"),
+});
+export type ChapterWindow = z.infer<typeof ChapterWindow>;
+
+export const HyphenRepair = z.object({
+  idx: z.number().int().describe("Paragraph id"),
+  at: z.number().int().describe("Character offset of find inside that paragraph"),
+  find: z.string().describe("Exact hyphen-split span in the paragraph"),
+  replace: z.string().describe("The single joined word"),
+});
+export const HyphenWindow = z.object({
+  repairs: z.array(HyphenRepair),
+});
+export type HyphenWindow = z.infer<typeof HyphenWindow>;
+
 export const LocationSound = z.object({
   slug: z.string().describe("Slug of the location exactly as given"),
   layers: z

@@ -8,14 +8,6 @@ export type Paragraph = {
 
 export const MAX_PARAGRAPH_CHARS = 1500;
 
-const HEADING_RE =
-  /^(?:(?:BÖLÜM|Bölüm|bölüm|KISIM|Kısım|CHAPTER|Chapter|PART|Part|BOOK|Book|PROLOG|Prolog|PROLOGUE|Prologue|EPİLOG|Epilog|EPILOGUE|Epilogue)\b.*|[IVXLCDM]+\.?|\d{1,3}\.?|\d{1,3}\.?\s*(?:BÖLÜM|Bölüm))$/;
-
-function isHeading(text: string) {
-  const lines = text.split("\n");
-  return text.length <= 120 && lines.length <= 2 && HEADING_RE.test(lines[0].trim());
-}
-
 /** A short opening line without sentence punctuation, i.e. the book title. */
 function isTitleLine(text: string) {
   return text.length <= 100 && !text.includes("\n") && !/[.!?…:;,"“”«»]$/.test(text.trim());
@@ -52,12 +44,14 @@ function splitLong(text: string): Array<[string, string]> {
 /**
  * Splits normalized text into paragraphs on blank lines. The invariant
  * `paragraphs.map(p => p.text + p.separator).join("") === text` always holds.
+ *
+ * Chapter membership (`chapterIdx` / `isHeading`) is filled later by the AI
+ * `chapters` step — this splitter only preserves Word heading styles so those
+ * blocks are not sentence-split.
  */
 export function splitParagraphs(text: string, knownHeadings?: ReadonlySet<string>): Paragraph[] {
   const pieces = text.split(/(\n[ \t]*\n\s*)/);
   const out: Paragraph[] = [];
-  let chapterIdx = 0;
-  let seenHeading = false;
 
   for (let i = 0; i < pieces.length; i += 2) {
     const body = pieces[i];
@@ -67,21 +61,14 @@ export function splitParagraphs(text: string, knownHeadings?: ReadonlySet<string
       continue;
     }
 
-    // Formats with real heading styles (DOCX) report them; otherwise guess from the text.
-    const chapterHeading = isHeading(body) || (body.length <= 200 && !!knownHeadings?.has(body.trim()));
-    const heading = chapterHeading || (out.length === 0 && isTitleLine(body));
-    if (chapterHeading) {
-      if (seenHeading) chapterIdx++;
-      seenHeading = true;
-    }
-
+    const heading = (body.length <= 200 && !!knownHeadings?.has(body.trim())) || (out.length === 0 && isTitleLine(body));
     const split = heading ? [[body, ""] as [string, string]] : splitLong(body);
     split.forEach(([part, sep], j) => {
       out.push({
         idx: out.length,
         text: part,
         separator: j === split.length - 1 ? sep + blockSep : sep,
-        chapterIdx,
+        chapterIdx: 0,
         isHeading: heading,
       });
     });

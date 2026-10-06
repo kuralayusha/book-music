@@ -15,6 +15,10 @@ struct ReaderView: View {
     @State private var backgroundVolume = 0.7
     @State private var errorMessage: String?
     @State private var isLoading = true
+    @State private var dragOffset: CGFloat = 0
+    @State private var isPaging = false
+    @State private var pageWidth: CGFloat = 0
+    @State private var turnSeq = 0
 
     var body: some View {
         Group {
@@ -28,9 +32,11 @@ struct ReaderView: View {
                 readerBody
             }
         }
-        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                chapterMenu
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showControls = true
@@ -39,9 +45,6 @@ struct ReaderView: View {
                 }
                 .accessibilityLabel("Ayarlar")
             }
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            chapterBar
         }
         .sheet(isPresented: $showControls) {
             ReaderControlsSheet(
@@ -53,6 +56,12 @@ struct ReaderView: View {
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
         }
+        .overlay {
+            PopGestureDisabler()
+                .frame(width: 1, height: 1)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
         .task {
             await load()
         }
@@ -61,39 +70,31 @@ struct ReaderView: View {
         }
     }
 
-    private var chapterBar: some View {
-        Group {
-            if chapters.isEmpty {
-                Text(bookTitle)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                Menu {
-                    ForEach(chapters) { chapter in
-                        Button(chapter.title) {
-                            jumpToChapter(chapter.index)
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(currentChapterTitle)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        Image(systemName: "chevron.down")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        Spacer(minLength: 0)
+    @ViewBuilder
+    private var chapterMenu: some View {
+        if chapters.isEmpty {
+            Text(bookTitle)
+                .font(.headline)
+                .lineLimit(1)
+        } else {
+            Menu {
+                ForEach(chapters) { chapter in
+                    Button(chapter.title) {
+                        jumpToChapter(chapter.index)
                     }
                 }
-                .buttonStyle(.plain)
+            } label: {
+                HStack(spacing: 4) {
+                    Text(currentChapterTitle)
+                        .font(.headline)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                }
             }
+            .accessibilityLabel(currentChapterTitle)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 6)
     }
 
     private var currentChapterTitle: String {
@@ -108,48 +109,127 @@ struct ReaderView: View {
 
     private var readerBody: some View {
         VStack(spacing: 0) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    Text(currentPage?.text ?? "")
-                        .font(.system(.body, design: .serif))
-                        .lineSpacing(6)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 16)
-                        .id("pageTop")
-                }
-                .onChange(of: pageIndex) { _, _ in
-                    proxy.scrollTo("pageTop", anchor: .top)
+            pagePager
+            pageFooter
+        }
+    }
+
+    private var pagePager: some View {
+        pageScroll(currentPage)
+            .offset(x: dragOffset)
+            .background {
+                GeometryReader { geo in
+                    Color.clear
+                        .onAppear { pageWidth = geo.size.width }
+                        .onChange(of: geo.size.width) { _, w in pageWidth = w }
                 }
             }
-
-            HStack {
-                Button {
-                    goPrev()
-                } label: {
-                    Label("Prev", systemImage: "chevron.left")
+            .overlay {
+                if dragOffset < 0, pageIndex + 1 < flatPages.count {
+                    pageScroll(flatPages[pageIndex + 1])
+                        .offset(x: pageWidth + dragOffset)
+                        .allowsHitTesting(false)
                 }
-                .disabled(pageIndex <= 0)
-
-                Spacer()
-                Text(pageLabel)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-
-                Button {
-                    goNext()
-                } label: {
-                    HStack(spacing: 4) {
-                        Text("Next")
-                        Image(systemName: "chevron.right")
-                    }
+                if dragOffset > 0, pageIndex > 0 {
+                    pageScroll(flatPages[pageIndex - 1])
+                        .offset(x: -pageWidth + dragOffset)
+                        .allowsHitTesting(false)
                 }
-                .disabled(pageIndex >= flatPages.count - 1)
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-            .background(.bar)
+            .contentShape(Rectangle())
+            .simultaneousGesture(pageDrag(width: pageWidth > 1 ? pageWidth : 390))
+    }
+
+    private var pageFooter: some View {
+        HStack {
+            Button {
+                goPrev()
+            } label: {
+                Label("Prev", systemImage: "chevron.left")
+            }
+            .disabled(pageIndex <= 0 || isPaging)
+
+            Spacer()
+            Text(pageLabel)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer()
+
+            Button {
+                goNext()
+            } label: {
+                HStack(spacing: 4) {
+                    Text("Next")
+                    Image(systemName: "chevron.right")
+                }
+            }
+            .disabled(pageIndex >= flatPages.count - 1 || isPaging)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .background(.bar)
+    }
+
+    private func pageScroll(_ page: ReaderPage?) -> some View {
+        ScrollView {
+            Text(page?.text ?? "")
+                .font(.system(.body, design: .serif))
+                .lineSpacing(6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+        }
+        .id(page?.id ?? "empty")
+    }
+
+    private func pageDrag(width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 16)
+            .onChanged { value in
+                let dx = value.translation.width
+                let dy = value.translation.height
+                if !isPaging {
+                    if abs(dx) > abs(dy) + 6 { isPaging = true }
+                    else { return }
+                }
+                if (dx > 0 && pageIndex == 0) || (dx < 0 && pageIndex >= flatPages.count - 1) {
+                    dragOffset = dx * 0.22
+                } else {
+                    dragOffset = dx
+                }
+            }
+            .onEnded { value in
+                guard isPaging else { return }
+                let dx = value.translation.width
+                let predicted = value.predictedEndTranslation.width
+                let next = pageIndex < flatPages.count - 1 && (dx < -width * 0.2 || predicted < -width * 0.45)
+                let prev = pageIndex > 0 && (dx > width * 0.2 || predicted > width * 0.45)
+                if next {
+                    completeTurn(to: pageIndex + 1, landingOffset: -width)
+                } else if prev {
+                    completeTurn(to: pageIndex - 1, landingOffset: width)
+                } else {
+                    isPaging = false
+                    withAnimation(.easeOut(duration: 0.22)) { dragOffset = 0 }
+                }
+            }
+    }
+
+    private func completeTurn(to index: Int, landingOffset: CGFloat) {
+        isPaging = true
+        turnSeq += 1
+        let seq = turnSeq
+        withAnimation(.easeOut(duration: 0.26)) { dragOffset = landingOffset }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(260))
+            guard seq == turnSeq else { return }
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                pageIndex = index
+                dragOffset = 0
+                isPaging = false
+            }
+            syncAfterPageChange()
         }
     }
 
@@ -189,20 +269,21 @@ struct ReaderView: View {
 
     private func jumpToChapter(_ index: Int) {
         guard let first = flatPages.firstIndex(where: { $0.chapterIndex == index }) else { return }
+        turnSeq += 1
+        dragOffset = 0
+        isPaging = false
         pageIndex = first
         syncAfterPageChange()
     }
 
     private func goPrev() {
-        guard pageIndex > 0 else { return }
-        pageIndex -= 1
-        syncAfterPageChange()
+        guard pageIndex > 0, !isPaging else { return }
+        completeTurn(to: pageIndex - 1, landingOffset: pageWidth > 0 ? pageWidth : 390)
     }
 
     private func goNext() {
-        guard pageIndex < flatPages.count - 1 else { return }
-        pageIndex += 1
-        syncAfterPageChange()
+        guard pageIndex < flatPages.count - 1, !isPaging else { return }
+        completeTurn(to: pageIndex + 1, landingOffset: -(pageWidth > 0 ? pageWidth : 390))
     }
 
     private func syncAfterPageChange() {
@@ -230,5 +311,57 @@ struct ReaderView: View {
         let sceneIdx = ReaderPager.sceneIndex(for: page.firstParagraphIdx, scenes: playback.scenes)
         let repo = BookRepository(session: session)
         try? await repo.saveProgress(bookId: bookId, sceneIdx: sceneIdx)
+    }
+}
+
+/// Sadece geri kaydırmayı kapatır; navigation bar görünümüne dokunmaz.
+private struct PopGestureDisabler: UIViewRepresentable {
+    func makeUIView(context: Context) -> Sentinel {
+        Sentinel()
+    }
+
+    func updateUIView(_ uiView: Sentinel, context: Context) {
+        uiView.setPopEnabled(false)
+    }
+
+    static func dismantleUIView(_ uiView: Sentinel, coordinator: ()) {
+        uiView.setPopEnabled(true)
+    }
+
+    final class Sentinel: UIView {
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            backgroundColor = .clear
+            isOpaque = false
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            setPopEnabled(window != nil ? false : true)
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            setPopEnabled(false)
+        }
+
+        func setPopEnabled(_ enabled: Bool) {
+            guard let nav = findNavigationController() else { return }
+            nav.interactivePopGestureRecognizer?.isEnabled = enabled
+            nav.interactiveContentPopGestureRecognizer?.isEnabled = enabled
+        }
+
+        private func findNavigationController() -> UINavigationController? {
+            var responder: UIResponder? = self
+            while let current = responder {
+                if let nav = current as? UINavigationController { return nav }
+                if let vc = current as? UIViewController, let nav = vc.navigationController { return nav }
+                responder = current.next
+            }
+            return nil
+        }
     }
 }

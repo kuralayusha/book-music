@@ -4,10 +4,12 @@ import { flushCostLookups } from "@/lib/ai/tracked";
 import type { AudioMusicBackend, AudioSfxBackend } from "@/lib/audio/types";
 import { logEvent, type PipelineContext } from "./context";
 import { updateBook } from "./data";
-import { PIPELINES, TimeBudgetError, type RunKind, type StepFn, type StepName } from "./types";
+import { INDEPENDENT_TEXT_STEPS, PIPELINES, TimeBudgetError, type RunKind, type StepFn, type StepName } from "./types";
 import { parseStep } from "./steps/parse";
 import { paragraphsStep } from "./steps/paragraphs";
 import { integrityStep } from "./steps/integrity";
+import { hyphensStep } from "./steps/hyphens";
+import { chaptersStep } from "./steps/chapters";
 import { profileStep } from "./steps/profile";
 import { scenesStep } from "./steps/scenes";
 import { locationsStep } from "./steps/locations";
@@ -20,6 +22,8 @@ const STEPS: Record<StepName, StepFn> = {
   parse: parseStep,
   paragraphs: paragraphsStep,
   integrity: integrityStep,
+  hyphens: hyphensStep,
+  chapters: chaptersStep,
   profile: profileStep,
   scenes: scenesStep,
   locations: locationsStep,
@@ -173,8 +177,8 @@ export async function beginRun(args: RunArgs): Promise<StepName[]> {
       await updateStep(ctx, step, { status: "skipped", progress: 1, started_at: now, finished_at: now });
       continue;
     }
-    mustRun = true;
     toRun.push(step);
+    if (!INDEPENDENT_TEXT_STEPS.has(step)) mustRun = true;
   }
   return toRun;
 }
