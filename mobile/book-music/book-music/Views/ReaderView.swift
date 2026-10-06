@@ -19,6 +19,7 @@ struct ReaderView: View {
     @State private var isPaging = false
     @State private var pageWidth: CGFloat = 0
     @State private var turnSeq = 0
+    @State private var showChrome = true
 
     var body: some View {
         Group {
@@ -46,6 +47,7 @@ struct ReaderView: View {
                 .accessibilityLabel("Ayarlar")
             }
         }
+        .toolbar(showChrome ? .visible : .hidden, for: .navigationBar)
         .sheet(isPresented: $showControls) {
             ReaderControlsSheet(
                 audio: audio,
@@ -109,9 +111,19 @@ struct ReaderView: View {
 
     private var readerBody: some View {
         VStack(spacing: 0) {
+            if !showChrome {
+                Rectangle()
+                    .fill(Color(uiColor: .systemBackground))
+                    .frame(height: 1)
+                    .accessibilityHidden(true)
+            }
             pagePager
-            pageFooter
+            if showChrome {
+                pageFooter
+                    .transition(.opacity)
+            }
         }
+        .animation(.easeInOut(duration: 0.25), value: showChrome)
     }
 
     private var pagePager: some View {
@@ -138,6 +150,13 @@ struct ReaderView: View {
             }
             .contentShape(Rectangle())
             .simultaneousGesture(pageDrag(width: pageWidth > 1 ? pageWidth : 390))
+            .simultaneousGesture(
+                TapGesture().onEnded {
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        showChrome.toggle()
+                    }
+                }
+            )
     }
 
     private var pageFooter: some View {
@@ -177,7 +196,8 @@ struct ReaderView: View {
                 .lineSpacing(6)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 20)
-                .padding(.vertical, 16)
+                .padding(.bottom, 16)
+                .padding(.top, showChrome ? 16 : 8)
         }
         .id(page?.id ?? "empty")
     }

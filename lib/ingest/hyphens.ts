@@ -7,7 +7,12 @@ export const SPLIT_SPAN_RE = new RegExp(`${WORD}${HYPHEN}+\\s*${WORD}`, "gu");
 const SOFT_HYPHEN_RE = /\u00AD/g;
 
 export type HyphenSpan = { at: number; find: string };
-export type HyphenRepair = { idx: number; at: number; find: string; replace: string };
+export type HyphenRepair = {
+  idx: number;
+  at: number;
+  find: string;
+  replace: string;
+};
 
 export function stripSoftHyphens(text: string) {
   return text.replace(SOFT_HYPHEN_RE, "");
@@ -41,7 +46,11 @@ function edits(a: string, b: string) {
   for (let i = 1; i <= n; i++) {
     cur[0] = i;
     for (let j = 1; j <= m; j++) {
-      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      cur[j] = Math.min(
+        prev[j] + 1,
+        cur[j - 1] + 1,
+        prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
     }
     for (let j = 0; j <= m; j++) prev[j] = cur[j];
   }
@@ -57,7 +66,10 @@ export function isSafeHyphenJoin(find: string, replace: string) {
   return edits(collapsed(find), replace) <= 2;
 }
 
-export function applyHyphenRepairs(text: string, repairs: Array<Pick<HyphenRepair, "at" | "find" | "replace">>) {
+export function applyHyphenRepairs(
+  text: string,
+  repairs: Array<Pick<HyphenRepair, "at" | "find" | "replace">>,
+) {
   const ordered = [...repairs].sort((a, b) => b.at - a.at);
   let next = text;
   let applied = 0;
