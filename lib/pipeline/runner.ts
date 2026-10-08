@@ -17,6 +17,7 @@ import { soundIdentityStep } from "./steps/sound-identity";
 import { themeStep } from "./steps/theme";
 import { emotionThemesStep } from "./steps/emotion-themes";
 import { ambienceStep } from "./steps/ambience";
+import { charactersStep } from "./steps/characters";
 
 const STEPS: Record<StepName, StepFn> = {
   parse: parseStep,
@@ -27,6 +28,7 @@ const STEPS: Record<StepName, StepFn> = {
   profile: profileStep,
   scenes: scenesStep,
   locations: locationsStep,
+  characters: charactersStep,
   sound_identity: soundIdentityStep,
   theme: themeStep,
   emotion_themes: emotionThemesStep,
@@ -156,12 +158,13 @@ async function updateStep(ctx: PipelineContext, step: StepName, patch: Record<st
 /** Resets data if asked, marks already-finished steps as skipped and returns the steps to run. */
 export async function beginRun(args: RunArgs): Promise<StepName[]> {
   const ctx = { runId: args.runId, bookId: args.bookId, userId: args.userId };
+  if (!ctx.runId) throw new Error("run id missing");
   if (args.reset && args.kind === "text") {
     await resetBookData(ctx.bookId);
     await logEvent(ctx, null, "info", "Kitap verileri sıfırlandı, baştan işleniyor");
   }
   const done = args.reset || args.only ? new Set<string>() : await completedSteps(ctx.bookId, ctx.runId, args.kind);
-  await logEvent(ctx, null, "info", args.kind === "audio" ? "Ses üretimi başladı" : "İşlem başladı", {
+  await logEvent(ctx, null, "info", args.kind === "audio" ? "Ses üretimi başladı" : args.kind === "characters" ? "Karakter çıkarımı başladı" : "İşlem başladı", {
     kind: args.kind,
     resumeFrom: [...done],
     only: args.only,

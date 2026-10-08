@@ -213,3 +213,37 @@ export const MusicIdentity = z.object({
     .describe("One entry for every location listed under LOCATIONS NEEDING LAYERS; AI invents short SFX layer prompts from the book"),
 });
 export type MusicIdentity = z.infer<typeof MusicIdentity>;
+
+export const CharacterTier = z.enum(["protagonist", "major", "supporting", "minor"]);
+export type CharacterTier = z.infer<typeof CharacterTier>;
+
+export const CharacterAppearance = z.object({
+  sceneIdx: z.number().int(),
+  name: z.string().describe("Name as it appears in this part of the book"),
+  aliases: z.array(z.string()).describe("Other names or nicknames used here").default([]),
+  tier: CharacterTier.describe("protagonist = viewpoint/title character; major = core recurring cast; supporting = recurring but not core; minor = brief appearance"),
+  role: z.string().describe("Who they are in the story, in the book's language"),
+  voice: z
+    .string()
+    .describe("One sentence on how they speak (register, tics, language), in the book's language")
+    .default(""),
+  summary: z.string().describe("What THIS character experiences or learns in this scene, in the book's language. No events they are not present for."),
+  quote: z.string().nullable().describe("A short verbatim line they say in this scene, or null").default(null),
+});
+export type CharacterAppearance = z.infer<typeof CharacterAppearance>;
+
+export const CharacterWindow = z.object({
+  appearances: z.array(CharacterAppearance),
+});
+export type CharacterWindow = z.infer<typeof CharacterWindow>;
+
+export const WorkIdentity = z.object({
+  canonicalTitle: z
+    .string()
+    .describe("Series or work name without volume number, e.g. 'Harry Potter' not the user's file title"),
+  author: z.string().describe("Normalized author name if known, else empty"),
+  fingerprint: z
+    .string()
+    .describe("Short English fingerprint: world + core cast names, for matching translations of the same work"),
+});
+export type WorkIdentity = z.infer<typeof WorkIdentity>;

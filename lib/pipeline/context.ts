@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { AudioMusicBackend, AudioSfxBackend } from "@/lib/audio/types";
 
 export type PipelineContext = {
-  runId: string;
+  runId: string | null;
   bookId: string;
   userId: string;
   providers?: { music: AudioMusicBackend; emotionMusic: AudioMusicBackend; sfx: AudioSfxBackend };

@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { PIPELINES, AUDIO_PARALLEL_STEPS, type RunKind, type StepName } from "./types";
 
 /** Text steps scale with the book (ms per 1000 chars); audio steps take about the same time for any book (ms). */
-const SCALES_WITH_TEXT = new Set<StepName>(PIPELINES.text);
+const SCALES_WITH_TEXT = new Set<StepName>([...PIPELINES.text, ...PIPELINES.characters]);
 const DEFAULT_MS: Record<StepName, number> = {
   parse: 30,
   paragraphs: 150,
@@ -12,6 +12,7 @@ const DEFAULT_MS: Record<StepName, number> = {
   profile: 400,
   scenes: 1200,
   locations: 20,
+  characters: 800,
   sound_identity: 90_000,
   theme: 90_000,
   emotion_themes: 210_000,

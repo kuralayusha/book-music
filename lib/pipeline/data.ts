@@ -81,7 +81,7 @@ async function uploadText(path: string, text: string) {
  * off by its time slice resumes instead of redoing — and re-paying — them.
  */
 export function stepCheckpoint<T>(ctx: PipelineContext, book: BookRow, step: string) {
-  const dir = `${bookDir(book)}/runs/${ctx.runId}/${step}`;
+  const dir = `${bookDir(book)}/runs/${ctx.runId ?? "none"}/${step}`;
   return {
     get: async (key: string | number) => {
       const text = await downloadText(`${dir}/${key}.json`);

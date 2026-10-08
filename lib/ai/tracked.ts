@@ -1,10 +1,10 @@
 import "server-only";
-import { gateway, generateText, Output } from "ai";
+import { gateway, generateText, embedMany, Output } from "ai";
 import type { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logEvent, type PipelineContext } from "@/lib/pipeline/context";
 import { sleep } from "@/lib/utils/limit";
-import { thinkingOptions, type ThinkingLevel } from "./models";
+import { thinkingOptions, type ThinkingLevel, EMBEDDING_DIMS } from "./models";
 
 export type CallBase = {
   ctx: PipelineContext;
@@ -40,7 +40,7 @@ function getGenerationId(providerMetadata: unknown): string | null {
   return typeof id === "string" ? id : null;
 }
 
-export type CallOperation = "generateText" | "generateMusic" | "generateSfx" | "ocr";
+export type CallOperation = "generateText" | "generateMusic" | "generateSfx" | "ocr" | "embedMany";
 
 export async function openCallRow(base: CallBase, operation: CallOperation, attempt: number, promptChars: number) {
   const { data, error } = await createAdminClient()
@@ -244,6 +244,61 @@ export async function trackedGenerateFromFile(call: FileTextCall): Promise<{ tex
       });
       await logEvent(call.ctx, call.step, attempt < maxAttempts ? "warn" : "error",
         `AI call failed (attempt ${attempt}/${maxAttempts})`,
+        { model: call.model, error: errorMessage(err) });
+      if (attempt < maxAttempts) await sleep(2000 * attempt);
+    }
+  }
+  throw lastError;
+}
+
+function padOrTrimEmbedding(values: number[]) {
+  if (values.length === EMBEDDING_DIMS) return values;
+  if (values.length > EMBEDDING_DIMS) return values.slice(0, EMBEDDING_DIMS);
+  return [...values, ...Array(EMBEDDING_DIMS - values.length).fill(0)];
+}
+
+export function embeddingToSql(values: number[]) {
+  return `[${padOrTrimEmbedding(values).join(",")}]`;
+}
+
+type EmbedCall = CallBase & { values: string[] };
+
+export async function trackedEmbedMany(call: EmbedCall): Promise<number[][]> {
+  if (!call.values.length) return [];
+  const maxAttempts = call.maxAttempts ?? 3;
+  let lastError: unknown;
+  const base = { ...call, meta: { ...(call.meta ?? {}), count: call.values.length } };
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const callId = await openCallRow(base, "embedMany", attempt, call.values.reduce((n, v) => n + v.length, 0));
+    const started = Date.now();
+    try {
+      const result = await embedMany({
+        model: call.model,
+        values: call.values,
+        maxRetries: 0,
+        providerOptions: { google: { outputDimensionality: EMBEDDING_DIMS } },
+      });
+      const usage = result.usage;
+      await updateCallRow(callId, {
+        status: "success",
+        input_tokens: usage.tokens ?? null,
+        total_tokens: usage.tokens ?? null,
+        duration_ms: Date.now() - started,
+        finished_at: new Date().toISOString(),
+      });
+      scheduleCost(callId, null, call.model, usage.tokens ?? 0, 0);
+      return result.embeddings.map(padOrTrimEmbedding);
+    } catch (err) {
+      lastError = err;
+      await updateCallRow(callId, {
+        status: "error",
+        error: errorMessage(err),
+        duration_ms: Date.now() - started,
+        finished_at: new Date().toISOString(),
+      });
+      await logEvent(call.ctx, call.step, attempt < maxAttempts ? "warn" : "error",
+        `Embed failed (attempt ${attempt}/${maxAttempts})`,
         { model: call.model, error: errorMessage(err) });
       if (attempt < maxAttempts) await sleep(2000 * attempt);
     }

@@ -16,6 +16,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
         <nav className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3 text-sm">
           <Link href="/books" className="font-semibold">Book Music</Link>
           <Link href="/books" className="text-zinc-600 hover:text-zinc-900">Kütüphane</Link>
+          <Link href="/characters" className="text-zinc-600 hover:text-zinc-900">Karakterler</Link>
           <Link href="/books/upload" className="text-zinc-600 hover:text-zinc-900">Kitap yükle</Link>
           <Link href="/logs" className="text-zinc-600 hover:text-zinc-900">Loglar ve Maliyet</Link>
           <span className="ml-auto text-zinc-400">{user.email}</span>

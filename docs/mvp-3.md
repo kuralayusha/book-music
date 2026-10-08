@@ -24,7 +24,7 @@ Eski palet kodu, `Cue` / `MusicPalette` şemaları, `palette` / `cues` adımlar�
 - [x] `lib/ingest/parse-pdf.ts` — `unpdf` ile metin çıkarma ve biçimsel temizlik (MVP 1'de yapılmıştı)
 - [x] **Taranmış PDF tespiti:** sayfa başına 100 karakterden az metin çıkarsa OCR'a yönlendir
   - OCR: `lib/ingest/ocr-pdf.ts` — PDF 20 sayfalık parçalara bölünür (`pdf-lib`), her parça AI Gateway üzerinden `google/gemini-3.8-flash`'a dosya olarak gider
-- [x] Dosya boyutu ve sayfa limiti: 50 MB / 1500 sayfa
+- [x] Dosya boyutu ve sayfa limiti: 50 MB / 3000 sayfa
 
 ## 3. Dayanıklı pipeline — Vercel Workflow
 

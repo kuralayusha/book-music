@@ -3,6 +3,7 @@ import type { PipelineContext } from "./context";
 export const PIPELINES = {
   text: ["parse", "paragraphs", "integrity", "hyphens", "chapters", "profile", "scenes", "locations"],
   audio: ["sound_identity", "theme", "emotion_themes", "ambience"],
+  characters: ["characters"],
 } as const;
 
 export type RunKind = keyof typeof PIPELINES;
@@ -43,6 +44,7 @@ export const STEP_LABELS: Record<StepName, string> = {
   profile: "Kitap profili ve ana mekânlar",
   scenes: "Sahneler ve mekânlar çıkarılıyor",
   locations: "Mekânlar kaydediliyor",
+  characters: "Karakterler çıkarılıyor",
   sound_identity: "Müzik brifi ve mekân katmanları tasarlanıyor",
   theme: "Ana tema üretiliyor",
   emotion_themes: "Duygu temaları üretiliyor",
@@ -59,6 +61,7 @@ export const STEP_FRIENDLY: Record<StepName, string> = {
   profile: "Kitabın dünyası ve sık geçen mekânları anlaşılıyor",
   scenes: "Kitap sahnelere bölünüyor, her sahnenin mekânı ve havası okunuyor",
   locations: "Mekânların kitapta ne kadar yer tuttuğu hesaplanıyor",
+  characters: "Kitaptaki karakterler ve bildikleri sahneler çıkarılıyor",
   sound_identity: "Leitmotif, composition plan ve mekân katmanları yazılıyor",
   theme: "Kitabın ana teması ElevenLabs composition plan ile besteleniyor",
   emotion_themes: "Leitmotif yeniden düzenleniyor: duygular ilk ölçümden ayrı bir aranjman, ana temanın kopyası değil",

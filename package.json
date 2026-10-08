@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@ai-sdk/gateway": "^4.0.102",
+    "@ai-sdk/react": "^4.0.131",
     "@breezystack/lamejs": "^1.2.7",
     "@elevenlabs/elevenlabs-js": "^2.70.0",
     "@supabase/ssr": "^0.12.7",

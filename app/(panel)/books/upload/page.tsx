@@ -1,3 +1,4 @@
+import { MAX_PDF_PAGES } from "@/lib/ingest/parse-pdf";
 import { UploadForm } from "./UploadForm";
 
 export default function UploadPage() {
@@ -5,7 +6,7 @@ export default function UploadPage() {
     <div className="flex flex-col gap-4">
       <h1 className="text-xl font-semibold">Kitap yükle</h1>
       <p className="text-sm text-zinc-500">
-        .txt, .rtf, .pdf ve .docx dosyaları (en fazla 50 MB, PDF&apos;de 1500 sayfa). Biçimlendirme atılır,
+        .txt, .rtf, .pdf ve .docx dosyaları (en fazla 50 MB, PDF&apos;de {MAX_PDF_PAGES} sayfa). Biçimlendirme atılır,
         yalnızca metin alınır; PDF&apos;de sayfa numaraları ve üst/alt bilgiler de atılır, DOCX başlık stilleri bölüm
         başlığı olur. Taranmış (yalnızca görüntü olan) PDF&apos;ler OCR ile okunur; bu ek maliyet tahminde görünür.
         Metin hiçbir şekilde değiştirilmeden paragraflara ayrılır,

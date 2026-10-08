@@ -122,7 +122,7 @@ function joinLines(a: string, b: string, vocab: Vocabulary) {
   return `${a} ${b}`;
 }
 
-export const MAX_PDF_PAGES = 1500;
+export const MAX_PDF_PAGES = 3000;
 /** Below this many characters per page the PDF is treated as scanned images. */
 const MIN_CHARS_PER_PAGE = 100;
 

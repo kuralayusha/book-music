@@ -3,7 +3,11 @@ export const models = {
   sceneAnalysis: process.env.MODEL_SCENE ?? "google/gemini-3.8-flash",
   musicDirector: process.env.MODEL_MUSIC_DIRECTOR ?? "anthropic/claude-sonnet-5",
   ocr: process.env.MODEL_OCR ?? process.env.MODEL_SCENE ?? "google/gemini-3.8-flash",
+  embed: process.env.MODEL_EMBEDDING ?? "google/gemini-embedding-2",
+  characterChat: process.env.MODEL_CHARACTER_CHAT ?? process.env.MODEL_SCENE ?? "google/gemini-3.8-flash",
 } as const;
+
+export const EMBEDDING_DIMS = 768;
 
 /**
  * Hidden "thinking" tokens are billed as output and dominated cost in tests.
@@ -24,5 +28,6 @@ export const thinking = {
   hyphens: "low",
   scenes: "low",
   soundIdentity: "default",
+  characters: "low",
   ocr: "low",
 } as const satisfies Record<string, ThinkingLevel>;

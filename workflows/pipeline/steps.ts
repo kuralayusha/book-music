@@ -46,6 +46,7 @@ export async function startQueuedStep(userId: string) {
   const bookId = await nextQueuedBook(userId);
   if (!bookId) return null;
   const ctx = await createRun(bookId, userId, "text");
+  if (!ctx.runId) return null;
   const { pipelineWorkflow } = await import("./index");
   const run = await start(pipelineWorkflow, [{ ...ctx, kind: "text" }]);
   await setWorkflowRunId(ctx.runId, run.runId);
