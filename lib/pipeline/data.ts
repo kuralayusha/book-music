@@ -48,7 +48,12 @@ export async function getBook(bookId: string) {
     .eq("id", bookId)
     .single();
   if (error) throw new Error(`book not found: ${error.message}`);
-  return data as BookRow;
+  const book = data as BookRow;
+  // Storage is read with the secret key: never follow a path outside the owner's folder.
+  if (book.source_path !== `${book.user_id}/${book.id}/source.${book.source_type}`) {
+    throw new Error("invalid source path");
+  }
+  return book;
 }
 
 export async function updateBook(bookId: string, patch: Record<string, unknown>) {
